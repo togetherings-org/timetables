@@ -1,0 +1,27 @@
+# Notes for working on this repository
+
+- A tool for making school timetables, for people with no coding experience, on phones first. The plan is
+  togetherings-org/plans#53: read it before starting something new, and keep it up to date.
+- **Never add a real school's file or real people's names**: this repository is public. `tests/make_school.py` makes
+  invented schools; add what a test needs there.
+- **Everything is AGPL-3.0-or-later** (owner's choice). Every page must link to this repository's source code.
+- **Never change anything in `engine/fet/`**: it's FET's own source, checked against `SHA256SUMS`. What the browser needs
+  differently goes in `engine/compat/`. engine/README.md says how to build the engine and move to a new version of FET.
+- `engine/built/` is committed, so nothing else needs the compilers. Change it only with `engine/build.sh`.
+- **Use FET's file format (`.fet`)** for saving, import, and export, never a format of our own.
+- What the tool must support: lessons that join two or three classes, classes that split into groups, and blocked
+  periods (a short Friday).
+- Nothing needs a server or the internet, and pages must work from a plain `http://` address and from a file. No
+  libraries loaded from other servers.
+- Plain JavaScript with no build step for the page itself, apart from joining files. 0 is a value: never test a period
+  or a number for truth (`if (!value)`).
+- Words people see: plain words, sentence case (titles, buttons, and labels too), active voice, and the Oxford comma in
+  English lists. English first, then French; never add another language without the owner.
+- Tests: `python -m unittest discover -s tests`, then `python speed-test/build.py` and
+  `python tests/browser_speed_test.py` (`CHROME=/usr/bin/google-chrome` to use an installed Chrome).
+  `tests/check_timetable.py` checks timetables without FET's code: teach it each new kind of rule.
+- **The version changes only in the first pull request after a release is published** (check the latest release first),
+  never again before the next release: a significant update bumps the minor number (0.6.0 to 0.7.0), a smaller one only
+  the patch (0.6.0 to 0.6.1). Later pull requests add to that version's CHANGELOG section (a plain `## X.Y.Z` heading).
+- Changes reach `main` through pull requests only, with **Checks passed** green; the owner merges and publishes
+  releases (tag `vX.Y.Z`).

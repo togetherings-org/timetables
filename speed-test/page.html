@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timetable speed test</title>
+<style>
+:root{color-scheme:light}*{box-sizing:border-box}
+body{margin:0 auto;padding:16px;max-width:720px;font:17px/1.45 system-ui,sans-serif;color:#1c2430;background:#fff}
+h1{font-size:26px;margin:4px 0 6px}h2{font-size:20px;margin:26px 0 8px}
+button,select{font:inherit;min-height:48px;padding:10px 18px;border-radius:8px;border:2px solid #17457a;background:#fff;color:#17457a}
+button.main{background:#17457a;color:#fff;font-weight:600}button:disabled{opacity:.45}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.t{border-top:1px solid #c9d1dc;padding:12px 0;display:flex;justify-content:space-between;gap:14px}
+.t p{margin:2px 0 0;font-size:15px;color:#4a5668}.r{font-weight:600;text-align:right;min-width:96px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:14px;margin-top:10px}td,th{border:1px solid #c9d1dc;padding:6px;text-align:left;vertical-align:top;min-width:92px}th:first-child{min-width:36px}td small{color:#4a5668;display:block}
+#info,footer{font-size:14px;color:#4a5668;overflow-wrap:anywhere}textarea{width:100%;height:150px;font:13px monospace}
+label.file{display:block;margin-top:8px}
+</style></head><body>
+<h1>Timetable speed test</h1>
+<p>This makes three school timetables on this device, with no internet needed. Keep the page open and the screen on until it finishes. The school is invented.</p>
+<div class="row"><button class="main" id="go">Start the test</button><button id="stop" disabled>Stop</button></div>
+<div id="list"></div>
+<div id="done" hidden><h2>Results to send</h2><textarea id="text" readonly></textarea><div class="row"><button id="copy">Copy the results</button></div></div>
+<div id="view" hidden><h2>Check a timetable</h2><select id="who" aria-label="Class or teacher"></select><div class="scroll"><table id="grid"></table></div></div>
+<h2>Try your own file</h2><label class="file">Choose a FET file (.fet). It stays on this device.<br><input type="file" id="file"></label>
+<h2>This device</h2><p id="info"></p>
+<footer><p>Timetables are made by <a href="https://lalescu.ro/liviu/fet/">FET __VERSION__</a> by Liviu Lalescu, Volker Dirr, and contributors, unchanged and compiled to WebAssembly with Qt 6.4.2. FET is free software under the GNU Affero General Public License, version 3. The <a href="https://github.com/togetherings-org/timetables">source code for this page, and for FET as it was built here</a>, is on GitHub under the same licence.</p></footer>
+<script>
+const DATA=__DATA__;
+const $=i=>document.getElementById(i);
+const unzip=async s=>new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(s),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+const dec=new TextDecoder();
+const info=[navigator.userAgent,(navigator.deviceMemory?navigator.deviceMemory+' GB of memory or more (as the browser reports it)':'memory not reported'),(navigator.hardwareConcurrency||'?')+' processor cores'].join(' | ');
+$('info').textContent=info;
+const tests=DATA.tests.map(([name,desc,fet])=>({name,desc,fet}));
+// The same random seed everywhere, so every device does the same work.
+const SEED=['10=11','11=12','12=13','20=21','21=22','22=23'].map(s=>'--randomseeds'+s);
+let worker=null,abort=null,engine=null;
+function draw(){ $('list').textContent='';for(const t of tests){const d=document.createElement('div');d.className='t';const a=document.createElement('div'),b=document.createElement('strong'),p=document.createElement('p'),r=document.createElement('div');b.textContent=t.name;p.textContent=t.desc;r.className='r';r.textContent=t.res||'';a.append(b,p);d.append(a,r);$('list').append(d);t.el=r}}
+draw();
+// If the browser closes the page part-way, say how far it got next time (where the browser allows saving).
+const keep=v=>{try{v?localStorage.setItem('speed-test',v):localStorage.removeItem('speed-test')}catch(e){}};
+let last=null;try{last=localStorage.getItem('speed-test')}catch(e){}
+if(last){$('text').value='Timetable speed test (FET __VERSION__)\n'+info+'\nThe page closed during: '+last;$('done').hidden=false}
+async function run(t,limit){
+ t.el.textContent='Getting ready';
+ if(!engine)engine={module:await WebAssembly.compile(await unzip(DATA.wasm)),js:dec.decode(await unzip(DATA.js))};
+ t.bytes=t.bytes||await unzip(t.fet);
+ const url=URL.createObjectURL(new Blob([engine.js],{type:'text/javascript'}));
+ const s=performance.now(),tick=setInterval(()=>{const n=Math.round((performance.now()-s)/1000);t.el.textContent=n+' s…';keep(t.name+', after '+n+' s')},500);
+ const m=await new Promise(done=>{worker=new Worker(url);abort=()=>done({ok:false,stopped:true});worker.onmessage=e=>done(e.data);worker.onerror=e=>done({ok:false,error:e.message||'the engine stopped'});worker.postMessage({module:engine.module,fet:t.bytes,options:['--timelimitseconds='+limit,...SEED]})});
+ clearInterval(tick);keep('');worker.terminate();worker=null;URL.revokeObjectURL(url);
+ t.m=m;t.res=m.ok?(m.runMs/1000).toFixed(1)+' s':m.stopped?'Stopped':m.error?'Failed':/Time exceeded/.test(m.log)?'Not solved in time':'Not solved';t.el.textContent=t.res;
+ if(m.ok)show(t);return m}
+function report(){const L=['Timetable speed test (FET __VERSION__)',info];for(const t of tests)if(t.m)L.push(t.name+': '+t.res+(t.m.startMs?', engine start '+(t.m.startMs/1000).toFixed(1)+' s, engine memory '+Math.round(t.m.memory/1e6)+' MB':'')+(t.m.error?' | '+t.m.error:'')+(!t.m.ok&&t.m.log?' | '+t.m.log.replace(/\n/g,' / '):''));$('text').value=L.join('\n');$('done').hidden=false}
+async function all(list,limit){$('go').disabled=$('file').disabled=true;$('stop').disabled=false;let lock;try{lock=await navigator.wakeLock.request('screen')}catch(e){}
+ try{for(const t of list){const m=await run(t,limit);report();if(m.stopped)break}}catch(e){$('text').value='Failed: '+e+'\n'+info;$('done').hidden=false}
+ try{lock&&lock.release()}catch(e){}$('go').disabled=$('file').disabled=false;$('stop').disabled=true}
+$('go').onclick=()=>all(tests,600);
+$('stop').onclick=()=>{if(worker){worker.terminate();abort()}};
+$('copy').onclick=async()=>{const t=$('text');try{await navigator.clipboard.writeText(t.value)}catch(e){t.select();document.execCommand('copy')}$('copy').textContent='Copied'};
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;const t={name:f.name,desc:'Your file (10-minute limit)',bytes:new Uint8Array(await f.arrayBuffer())};tests.push(t);draw();all([t],600)};
+let slots={};
+function show(t){const p=new DOMParser(),x=p.parseFromString(dec.decode(t.bytes),'text/xml'),y=p.parseFromString(t.m.activities,'text/xml');const g=(e,n)=>[...e.children].filter(c=>c.tagName===n).map(c=>c.textContent);
+ const days=[...x.querySelectorAll('Days_List > Day > Name')].map(e=>e.textContent),hours=[...x.querySelectorAll('Hours_List > Hour > Name')].map(e=>e.textContent);
+ const at={};for(const a of y.querySelectorAll('Activity'))at[g(a,'Id')[0]]=[g(a,'Day')[0],g(a,'Hour')[0]];
+ slots={};const names={c:new Set,t:new Set};for(const a of x.querySelectorAll('Activities_List > Activity')){const w=at[g(a,'Id')[0]];if(!w||!w[0])continue;const T=g(a,'Teacher'),S=g(a,'Students'),sub=g(a,'Subject')[0],h=hours.indexOf(w[1]);
+  for(let k=0;k<+g(a,'Duration')[0];k++){const key=w[0]+'|'+hours[h+k];for(const c of S){const cl=c.replace(/ group \d$/,'');names.c.add(cl);((slots[cl]=slots[cl]||{})[key]=slots[cl][key]||[]).push([sub+(c!==cl?' ('+c.slice(cl.length+1)+')':''),T.join(', ')+(S.length>1?', with '+S.filter(o=>o!==c).join(' and '):'')])}
+   for(const n of T){names.t.add(n);((slots[n]=slots[n]||{})[key]=slots[n][key]||[]).push([sub,S.join(' and ')])}}}
+ const w=$('who');w.textContent='';for(const [l,s] of [['Classes',names.c],['Teachers',names.t]]){const o=document.createElement('optgroup');o.label=l;for(const n of s)o.append(new Option(n,n));w.append(o)}
+ const grid=()=>{const G=$('grid');G.textContent='';let r=G.insertRow();for(const h of ['',...days]){const c=document.createElement('th');c.textContent=h;r.append(c)}
+  for(const h of hours){r=G.insertRow();const c=document.createElement('th');c.textContent=h;r.append(c);for(const d of days){const e=r.insertCell();for(const [a,b] of (slots[w.value]||{})[d+'|'+h]||[]){e.append(a);const s=document.createElement('small');s.textContent=b;e.append(s)}}}};
+ w.onchange=grid;grid();$('view').hidden=false}
+</script></body></html>

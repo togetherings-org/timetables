@@ -1,0 +1,9 @@
+// Stand-in for Qt's QSemaphore in a build without threads. fet-cl calls
+// Generate::generate(..., threaded = false), so these are never waited on.
+#pragma once
+class QSemaphore {
+public:
+	explicit QSemaphore(int = 0) {}
+	void acquire(int = 1) {}
+	void release(int = 1) {}
+};

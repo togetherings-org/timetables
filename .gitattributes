@@ -1,0 +1,4 @@
+# FET as its authors published it: never change line endings.
+engine/fet/** -text linguist-vendored
+engine/built/** -diff linguist-generated
+*.gz binary

@@ -1,7 +1,8 @@
 # Notes for working on this repository
 
-- A tool for making school timetables, for people with no coding experience, on phones first. The plan is
-  togetherings-org/plans#53: read it before starting something new, and keep it up to date.
+- Faya Timetables ("Built on FET"): a tool for making school timetables, for people with no coding experience, on phones
+  first. The plan is issue #8 (https://github.com/togetherings-org/timetables/issues/8): read it before starting
+  something new, and keep it up to date.
 - **Never add a real school's file or real people's names**: this repository is public. `tests/make_school.py` makes
   invented schools; add what a test needs there.
 - **Everything is AGPL-3.0-or-later** (owner's choice). Every page must link to this repository's source code.

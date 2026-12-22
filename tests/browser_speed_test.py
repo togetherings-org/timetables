@@ -10,7 +10,23 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 PAGE = Path(__file__).resolve().parent.parent / "speed-test/timetable-speed-test.html"
+MOST_MEMORY = 260  # MB, for the page's process: it was about 1,600 when a phone closed the page
 FINISHED = "!document.getElementById('go').disabled"
+
+
+
+def page_memory():
+    """The largest page process's own memory in MB now (Linux only: 0 elsewhere)."""
+    largest = 0
+    for process in Path("/proc").glob("[0-9]*"):
+        try:
+            if b"--type=renderer" in (process / "cmdline").read_bytes():
+                status = (process / "status").read_text()
+                largest = max(largest, int(status.split("RssAnon:")[1].split()[0]) // 1024)
+        except (OSError, IndexError):
+            pass  # it has just ended
+    return largest
+
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.environ.get("CHROME") or None)
@@ -20,10 +36,13 @@ with sync_playwright() as playwright:
     page.goto(PAGE.as_uri())
 
     page.tap("#go")
-    page.wait_for_timeout(300)
-    page.wait_for_function(FINISHED, timeout=900_000)
+    peak = 0
+    while not page.evaluate(FINISHED):
+        peak = max(peak, page_memory())
+        page.wait_for_timeout(100)
     results = page.input_value("#text")
     print(results)
+    print(f"The page's peak memory: {peak} MB")
     for name in ("Typical school", "Strict rules", "Very strict rules"):
         line = next(line for line in results.splitlines() if line.startswith(name + ":"))
         assert " s, engine start" in line, line
@@ -32,6 +51,7 @@ with sync_playwright() as playwright:
     grid = page.inner_text("#grid")
     assert "French (group 1)" in grid and "Language Arts (group 2)" in grid and "with SSS 2C" in grid, grid
     assert page.evaluate("document.documentElement.scrollWidth") <= 360, "the page is wider than the phone"
+    assert peak < MOST_MEMORY, "the page needs too much memory for a phone: see engine/README.md"
     if len(sys.argv) > 1:
         page.screenshot(path=sys.argv[1], full_page=True)
 

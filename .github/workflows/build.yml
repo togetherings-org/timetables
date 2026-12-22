@@ -1,5 +1,5 @@
 # Checks the engine and the speed test page on every pull request and every change to main. When anything in engine/
-# changes, it also builds the engine again and compares its timetables with desktop FET's (about 20 minutes).
+# changes, it also builds the engine again and compares its timetables with desktop FET's (about 15 minutes).
 # The speed test page is in the run's Artifacts (Actions tab > the run > timetable-speed-test).
 name: Build
 
@@ -71,7 +71,7 @@ jobs:
         with:
           node-version: 22
       - name: Install the compilers
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends emscripten qt6-base-dev ninja-build
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends emscripten llvm-15 qt6-base-dev ninja-build
       - name: Build the engine
         run: |
           cp -r engine/built committed

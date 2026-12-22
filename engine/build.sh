@@ -3,8 +3,7 @@
 #
 #   engine/build.sh [WORK_FOLDER]      (default: engine/.work; about 1.5 GB)
 #
-# For Ubuntu 24.04, with: sudo apt-get install emscripten qt6-base-dev ninja-build nodejs npm git
-# FET's largest file (generate.cpp) needs more than 6 GB of memory to compile: with less, add swap.
+# For Ubuntu 24.04, with: sudo apt-get install emscripten llvm-15 qt6-base-dev ninja-build nodejs npm git
 set -euo pipefail
 
 ENGINE=$(cd "$(dirname "$0")" && pwd)
@@ -47,16 +46,34 @@ SRC=$ENGINE/fet/src
 OBJ=$WORK/obj
 rm -rf "$OBJ" && mkdir -p "$OBJ"
 DEFINES="-Dmain=fetMain -DFET_COMMAND_LINE -DQT_NO_FOREACH -DQT_NO_JAVA_STYLE_ITERATORS -DQT_NO_LINKED_LIST -DQT_STRICT_ITERATORS -DQT_NO_KEYWORDS -DQT_NO_DEBUG -DQT_CORE_LIB"
-export CXX_OPTIONS="-O2 -std=c++17 -w $DEFINES -ffile-prefix-map=$ENGINE=engine -ffile-prefix-map=$WORK=work \
+export CXX_OPTIONS="-std=c++17 -w $DEFINES -ffile-prefix-map=$ENGINE=engine -ffile-prefix-map=$WORK=work \
 	-I$ENGINE/compat -I$SRC/engine -I$SRC/cl -I$OBJ -I$WORK/qt/include -I$WORK/qt/include/QtCore \
 	-I$WORK/qtbase/include -I$WORK/qtbase/include/QtCore -I$WORK/qtbase/mkspecs/wasm-emscripten" OBJ
 for header in $(grep -l Q_OBJECT "$SRC"/engine/*.h "$SRC"/cl/*.h); do
 	/usr/lib/qt6/libexec/moc $DEFINES -I"$SRC/engine" -I"$SRC/cl" "$header" -o "$OBJ/moc_$(basename "$header" .h).cpp"
 done
-compile() { em++ -c $CXX_OPTIONS "$1" -o "$OBJ/$(basename "$1" .cpp).o"; }
+# Everything but the solver is made small (-Os): a browser needs less memory to load it, and it isn't what takes time.
+compile() { em++ -c -Os $CXX_OPTIONS "$1" -o "$OBJ/$(basename "$1" .cpp).o"; }
 export -f compile
 echo "Compiling FET $(cat "$ENGINE/fet/VERSION")"
-compile "$SRC/engine/generate.cpp"      # alone, because of the memory it needs
+
+# FET's solver is one function of about 30,000 lines (Generate::randomSwap). A browser needs hundreds of megabytes to
+# optimize a function that large, which phones don't have. So LLVM's loop extractor moves its loops into functions of
+# their own. The first two rounds only peel off the two loops around everything, which makes "shells" with over 1,000
+# inputs (browsers allow 1,000), and the third splits what's inside them. Then the shells are put back. FET's code isn't
+# changed, and neither are the timetables. tests/test_engine.py checks the sizes.
+em++ -c -O2 -emit-llvm $CXX_OPTIONS "$SRC/engine/generate.cpp" -o "$OBJ/generate.bc"
+for round in 1 2 3; do
+	opt-15 -passes="function(loop-simplify),loop-extract" "$OBJ/generate.bc" -o "$OBJ/split.bc"
+	mv "$OBJ/split.bc" "$OBJ/generate.bc"
+done
+llvm-dis-15 "$OBJ/generate.bc" -o "$OBJ/generate.ll"
+SHELLS=$(awk -F, '/^define/ && NF > 250 { name = $0; sub(/\(.*/, "", name); sub(/.*@/, "", name); gsub(/"/, "", name);
+	print "-force-attribute=" name ":alwaysinline" }' "$OBJ/generate.ll")
+opt-15 $SHELLS -passes="forceattrs,always-inline,function(sroa,early-cse,simplifycfg)" "$OBJ/generate.bc" -o "$OBJ/split.bc"
+em++ -c -O2 -Xclang -disable-llvm-passes "$OBJ/split.bc" -o "$OBJ/generate.o"     # without joining them all up again
+rm "$OBJ"/generate.bc "$OBJ"/generate.ll "$OBJ"/split.bc
+
 {
 	echo "$ENGINE/compat/entry.cpp"
 	sed -n '/^SOURCES/,/^$/p' "$SRC/src-cl.pro" | grep -oE '(engine|cl)/[a-z_]+\.cpp' | grep -v 'engine/generate.cpp' | sed "s#^#$SRC/#"
@@ -64,12 +81,10 @@ compile "$SRC/engine/generate.cpp"      # alone, because of the memory it needs
 } | xargs -P "$JOBS" -I{} bash -c 'compile "$1"' _ {}
 
 mkdir -p "$ENGINE/built"
-# one-caller-inline-max-function-size: without a limit, the last step (wasm-opt) puts functions with one caller inside it,
-# which made FET's main solving function so large that Chrome needed about 2 GB of memory to optimize it: phones closed
-# the page. tests/test_engine.py checks the size of the largest function.
+# one-caller-inline-max-function-size: without a limit, the last step (wasm-opt) joins the functions up again.
 em++ -O2 -s BINARYEN_EXTRA_PASSES=--one-caller-inline-max-function-size=100 $(ls "$OBJ"/*.o | LC_ALL=C sort) "$WORK"/qt/lib/libQt6Core.a "$WORK"/qt/lib/libQt6BundledPcre2.a "$WORK"/qt/lib/libQt6BundledZLIB.a \
 	--bind -o "$WORK/fet-cl.js" -s MODULARIZE=1 -s EXPORT_NAME=createFet -s ENVIRONMENT=web,worker,node \
-	-s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=64MB -s MAXIMUM_MEMORY=2GB -s TOTAL_STACK=16MB -s EXIT_RUNTIME=0 \
+	-s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=32MB -s MAXIMUM_MEMORY=2GB -s TOTAL_STACK=16MB -s EXIT_RUNTIME=0 \
 	-s FORCE_FILESYSTEM=1 -s EXPORTED_FUNCTIONS=_fetRun,_malloc,_free -s EXPORTED_RUNTIME_METHODS=ccall,FS
 cp "$WORK/fet-cl.js" "$ENGINE/built/fet-cl.js"
 gzip -9 -n -c "$WORK/fet-cl.wasm" > "$ENGINE/built/fet-cl.wasm.gz"

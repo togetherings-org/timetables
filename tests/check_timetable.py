@@ -1,8 +1,8 @@
 """Checks a finished timetable against its .fet file without using any of FET's code.
 
 problems(fet, activities) gives a list of what's wrong, in plain words (empty when everything is right): lessons left
-out, clashes for teachers, classes (with their groups), and rooms, blocked periods, teachers' unavailable periods, and
-the limit on free periods between a teacher's lessons.
+out, clashes for teachers, classes (with their groups), and rooms, blocked periods, teachers' and classes' unavailable
+periods, and the limit on free periods between a teacher's lessons.
 """
 
 import xml.etree.ElementTree as ET
@@ -54,6 +54,11 @@ def problems(fet, activities):
         for time in away.iterfind("Not_Available_Time"):
             if periods.index(time.findtext("Hour")) in teacher_days[name, time.findtext("Day")]:
                 wrong.append(f"{name} isn't available on {time.findtext('Day')}, period {time.findtext('Hour')}")
+    for away in rules.iterfind("ConstraintStudentsSetNotAvailableTimes"):
+        for name in groups.get(away.findtext("Students")) or [away.findtext("Students")]:
+            for time in away.iterfind("Not_Available_Time"):
+                if used[("class", name), time.findtext("Day"), periods.index(time.findtext("Hour"))]:
+                    wrong.append(f"{name} isn't at school on {time.findtext('Day')}, period {time.findtext('Hour')}")
     limit = rules.findtext("ConstraintTeachersMaxGapsPerWeek/Max_Gaps")
     if limit is not None:
         gaps = Counter()

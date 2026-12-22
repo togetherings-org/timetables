@@ -1,0 +1,46 @@
+# Publishes the page at https://faya.togetherings.org/timetables/, and the speed test at .../speed-test/, whenever main
+# changes. Needs Settings > Pages > Source: GitHub Actions.
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          python app/build.py _site/index.html
+          python speed-test/build.py
+          mkdir -p _site/speed-test
+          mv speed-test/timetable-speed-test.html _site/speed-test/index.html
+      - uses: actions/upload-pages-artifact@v5
+
+  deploy:
+    name: Publish the site
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

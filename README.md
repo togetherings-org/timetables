@@ -4,16 +4,25 @@ A tool for making school timetables: enter the teachers, subjects, classes, and 
 timetables to review, change, print, and share. For people with no coding experience, on phones as well as computers,
 with or without the internet.
 
-**It isn't ready to use yet.** The engine that makes the timetables works. The page around it comes next. The plan is
-in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
+**It can't make timetables yet.** You can enter the week, subjects, teachers, and classes, and save them as a file that
+[FET](https://lalescu.ro/liviu/fet/) can open. Next come the rules, sharing the classes between teachers, and making the
+timetables. The plan is in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
+
+**Try it:** [faya.togetherings.org/timetables](https://faya.togetherings.org/timetables/)
 
 ## What's here
 
-- **`engine/`**: what makes the timetables. It's [FET](https://lalescu.ro/liviu/fet/) 7.14.0, the free timetabling
-  program by Liviu Lalescu, Volker Dirr, and contributors, unchanged and built to run in a browser.
-  [engine/README.md](engine/README.md) says how it works and how to build it.
+- **`app/`**: the page. [app/README.md](app/README.md) says how it's made.
+- **`engine/`**: what makes the timetables. It's FET 7.14.0, the free timetabling program by Liviu Lalescu, Volker Dirr,
+  and contributors, unchanged and built to run in a browser. [engine/README.md](engine/README.md) says how it works and
+  how to build it.
 - **`speed-test/`**: a page that makes three invented schools' timetables and times them, to see how a phone copes.
-- **`tests/`**: the invented schools, and checks that the timetables are correct.
+- **`tests/`**: the invented schools, and checks that the page works and the timetables are correct.
+
+## Get the page as a file
+
+Run `python app/build.py`. It makes `app/timetables.html`, one file of about 80 KB that works without the internet: copy it
+to a phone or computer, and open it in a browser.
 
 ## Try the speed test
 
@@ -29,10 +38,11 @@ It can also time a `.fet` file of your own, which stays on your device.
 With Python 3.9 or later, and Node.js:
 
 ```
+node --test tests/test_app.js
 python -m unittest discover -s tests
 ```
 
-`tests/browser_speed_test.py` tries the speed test page in a browser (it needs
+`tests/browser_app_test.py` and `tests/browser_speed_test.py` use the pages in a browser (they need
 [Playwright](https://playwright.dev/python/)).
 
 ## Privacy

@@ -8,6 +8,9 @@
 - **Never change anything in `engine/fet/`**: it's FET's own source, checked against `SHA256SUMS`. What the browser needs
   differently goes in `engine/compat/`. engine/README.md says how to build the engine and move to a new version of FET.
 - `engine/built/` is committed, so nothing else needs the compilers. Change it only with `engine/build.sh`.
+- `app/README.md` says how the page is made, what goes where in a `.fet` file, and what old browsers can't do. **Never lose
+  anything from someone's file:** what the page doesn't know goes in `kept`, and anything removed is counted and asked about.
+- Every word people see is in `app/lang/en.json`. Every change to the school goes through `change()` in `pages.js`.
 - **Use FET's file format (`.fet`)** for saving, import, and export, never a format of our own.
 - What the tool must support: lessons that join two or three classes, classes that split into groups, and blocked
   periods (a short Friday).
@@ -17,8 +20,9 @@
   or a number for truth (`if (!value)`).
 - Words people see: plain words, sentence case (titles, buttons, and labels too), active voice, and the Oxford comma in
   English lists. English first, then French; never add another language without the owner.
-- Tests: `python -m unittest discover -s tests`, then `python speed-test/build.py` and
-  `python tests/browser_speed_test.py` (`CHROME=/usr/bin/google-chrome` to use an installed Chrome).
+- Tests: `node --test tests/test_app.js`, `python -m unittest discover -s tests`, `python tests/browser_app_test.py`, then
+  `python speed-test/build.py` and `python tests/browser_speed_test.py` (`CHROME=/usr/bin/google-chrome` to use an
+  installed Chrome).
   `tests/check_timetable.py` checks timetables without FET's code: teach it each new kind of rule.
 - **The version changes only in the first pull request after a release is published** (check the latest release first),
   never again before the next release: a significant update bumps the minor number (0.6.0 to 0.7.0), a smaller one only

@@ -1,0 +1,107 @@
+# Checks the engine and the speed test page on every pull request and every change to main. When anything in engine/
+# changes, it also builds the engine again and compares its timetables with desktop FET's (about 20 minutes).
+# The speed test page is in the run's Artifacts (Actions tab > the run > timetable-speed-test).
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    outputs:
+      engine: ${{ steps.changes.outputs.engine }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Did the engine change?
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || ! git cat-file -e "$BASE" 2>/dev/null \
+              || ! git diff --quiet "$BASE" HEAD -- engine .github/workflows/build.yml; then
+            echo "engine=true" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "engine=false" | tee -a "$GITHUB_OUTPUT"
+          fi
+      - name: Test the engine
+        run: python -m unittest discover -s tests -v
+      - name: Build the speed test page
+        run: python speed-test/build.py
+      - name: Try the page in a browser
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          python tests/browser_speed_test.py speed-test.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: timetable-speed-test
+          path: |
+            speed-test/timetable-speed-test.html
+            speed-test.png
+
+  engine:
+    name: Engine
+    needs: tests
+    if: needs.tests.outputs.engine == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install the compilers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends emscripten qt6-base-dev ninja-build
+      - name: Build the engine
+        run: |
+          cp -r engine/built committed
+          engine/build.sh "$RUNNER_TEMP/work"
+          for file in fet-cl.js fet-cl.wasm.gz; do
+            cmp "committed/$file" "engine/built/$file" && echo "- \`$file\` is the same as the committed one" >> "$GITHUB_STEP_SUMMARY" \
+              || echo "- \`$file\` differs from the committed one" >> "$GITHUB_STEP_SUMMARY"
+          done
+          cat "$GITHUB_STEP_SUMMARY"
+      - name: Build desktop FET
+        run: |
+          cp -r engine/fet "$RUNNER_TEMP/desktop" && mkdir "$RUNNER_TEMP/desktop/make" && cd "$RUNNER_TEMP/desktop/make"
+          qmake6 ../src/src-cl.pro && make -j2 > make.log 2>&1 || { tail -40 make.log; exit 1; }
+      - name: Compare the new engine's timetables with desktop FET's
+        run: DESKTOP_FET="$RUNNER_TEMP/desktop/fet-cl" python3 -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engine
+          path: engine/built
+
+  # The name the "Protect main" ruleset asks for. Add new jobs to "needs". The engine job may be skipped (when nothing
+  # in engine/ changed); every other job must pass.
+  checks-passed:
+    name: Checks passed
+    if: always()
+    needs: [tests, engine]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every check passed
+        run: |
+          echo '${{ toJSON(needs) }}'
+          test "${{ needs.tests.result }}" = success
+          test "${{ needs.engine.result }}" = success || { test "${{ needs.engine.result }}" = skipped && test "${{ needs.tests.outputs.engine }}" = false; }

@@ -1,1 +1,50 @@
-# timetables
+# Timetables
+
+A tool for making school timetables: enter the teachers, subjects, classes, and rules in plain words, and it suggests
+timetables to review, change, print, and share. For people with no coding experience, on phones as well as computers,
+with or without the internet.
+
+**It isn't ready to use yet.** The engine that makes the timetables works. The page around it comes next. The plan is
+in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
+
+## What's here
+
+- **`engine/`**: what makes the timetables. It's [FET](https://lalescu.ro/liviu/fet/) 7.14.0, the free timetabling
+  program by Liviu Lalescu, Volker Dirr, and contributors, unchanged and built to run in a browser.
+  [engine/README.md](engine/README.md) says how it works and how to build it.
+- **`speed-test/`**: a page that makes three invented schools' timetables and times them, to see how a phone copes.
+- **`tests/`**: the invented schools, and checks that the timetables are correct.
+
+## Try the speed test
+
+1. Run `python speed-test/build.py`. It makes `speed-test/timetable-speed-test.html`, one file of about 3 MB. It's also
+   in the **Artifacts** of each run of the checks, on the Actions tab.
+2. Send the file to a phone, and open it in a browser. It doesn't need the internet.
+3. Tap **Start the test**, and keep the screen on until it finishes.
+
+It can also time a `.fet` file of your own, which stays on your device.
+
+## Tests
+
+With Python 3.9 or later, and Node.js:
+
+```
+python -m unittest discover -s tests
+```
+
+`tests/browser_speed_test.py` tries the speed test page in a browser (it needs
+[Playwright](https://playwright.dev/python/)).
+
+## Privacy
+
+This repository is public. Never add a real school's file, or real people's names, to it.
+
+## Licence
+
+Copyright (c) 2026 Ryan Lake. Everything here is free software under the
+[GNU Affero General Public License, version 3](LICENSE), or any later version: you can use, change, and share it. If you
+share a changed version, or let people use one over a network, you must offer them its source code too. The timetables
+you make are yours.
+
+FET is copyright (c) 2002-2026 Liviu Lalescu, Volker Dirr, and its contributors, under the same licence.
+`engine/licenses/` has the licences of the libraries built into the engine.

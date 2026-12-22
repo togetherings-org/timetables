@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const test = require("node:test");
 const T = require("./load_app.js");
-const S = T.school;
+const S = T.school, W = T.who;
 
 const again = (school) => T.fet.read(T.fet.write(school));
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -189,6 +189,106 @@ test("the classes can also be a year's groups", () => {
   assert.doesNotMatch(T.fet.write(school), /JSS 1A/);
 });
 
+// Classes with every subject, and teachers who can each teach two of them.
+function staffed(most) {
+  const school = S.newSchool(), subjects = ["Maths", "English", "Science", "French"];
+  subjects.forEach((name) => S.addSubject(school, name));
+  for (let n = 0; n < 8; n += 1) {
+    S.addTeacher(school, "Teacher " + n);
+    Object.assign(school.teachers[n], { subjects: [subjects[n % 4], subjects[(n + 1) % 4]], most });
+  }
+  ["1A", "1B", "2A", "2B"].forEach((name) => {
+    S.addClass(school, name);
+    subjects.forEach((subject) => { S.addCourse(school, subject, [name], 9).extra = true; });
+  });
+  S.toggleSlot(school.blocked, "Friday", "8"); // 39 periods: 36 set, and 3 to fill
+  return school;
+}
+
+test("sharing out gives every course a teacher who can teach it, fills the week, and is even", () => {
+  const school = staffed(26);
+  assert.strictEqual(W.status(school).started, false);
+  W.shareOut(school, true);
+  const now = W.status(school);
+  assert.strictEqual(now.ready, true);
+  school.courses.forEach((c) => assert.ok(school.teachers.find((t) => t.name === c.teachers[0]).subjects.includes(c.subject)));
+  school.classes.forEach((item) => {
+    assert.strictEqual(S.coursesOf(school, item).reduce((sum, c) => sum + S.periodsOf(c), 0), 39);
+    assert.strictEqual(S.periodsSet(school, item), 36);
+  });
+  const loads = W.loads(school).map((l) => l.load); // 156 periods for 8 teachers, in courses of 9 and 10
+  assert.ok(Math.max(...loads) <= 20 && Math.min(...loads) >= 18, loads.join());
+  // It all comes back from the file, and the same school gets the same answer.
+  assert.strictEqual(T.fet.write(again(school)), T.fet.write(school));
+  assert.strictEqual(again(school).courses.filter((c) => c.added).length, 12);
+  const other = staffed(26);
+  W.shareOut(other, true);
+  assert.strictEqual(T.fet.write(other), T.fet.write(school));
+});
+
+test("sharing out goes over the most periods only when it has to, and never more than it has to", () => {
+  const school = S.newSchool();
+  ["Maths", "French"].forEach((name) => S.addSubject(school, name));
+  ["A", "B", "C"].forEach((name, n) => { S.addTeacher(school, name); Object.assign(school.teachers[n], { subjects: [n < 2 ? "Maths" : "French"], most: 20 }); });
+  for (let n = 0; n < 7; n += 1) { S.addClass(school, "C" + n); S.addCourse(school, "Maths", ["C" + n], 6); }
+  W.shareOut(school, false); // 42 periods for two people with 40
+  const loads = W.loads(school);
+  assert.deepStrictEqual(plain(loads.map((l) => l.load)).sort(), [0, 18, 24]);
+  assert.strictEqual(W.suggest(school), null); // C can't teach Maths
+  school.teachers[2].subjects.push("Maths");
+  const tip = W.suggest(school);
+  assert.strictEqual(tip.to.name, "C");
+  W.choose(tip.course, tip.to.name);
+  assert.strictEqual(W.status(school).over.length, 0);
+});
+
+test("locked courses, and ones that nobody else can teach, keep their teacher", () => {
+  const school = staffed(26), course = school.courses[0];
+  W.choose(course, "Teacher 2"); // who isn't marked for Maths
+  W.shareOut(school, false);
+  assert.deepStrictEqual(plain(course.teachers), ["Teacher 2"]);
+  course.locked = false;
+  W.shareOut(school, true);
+  assert.deepStrictEqual(plain(course.teachers), ["Teacher 2"]);
+  W.shareOut(school, false);
+  assert.notDeepStrictEqual(plain(course.teachers), ["Teacher 2"]);
+  const before = course.teachers[0];
+  school.teachers.forEach((t) => { t.subjects = []; });
+  W.shareOut(school, false);
+  assert.deepStrictEqual(plain(course.teachers), [before]);
+});
+
+test("a teacher isn't given more than the periods they're at school in a shift", () => {
+  const school = staffed(null);
+  const [first] = school.teachers;
+  school.days.slice(0, 4).forEach((day) => school.periods.forEach((p) => S.toggleSlot(first.away, day, p.name)));
+  W.shareOut(school, false);
+  assert.strictEqual(W.loads(school)[0].load, 0); // 7 periods left, and every course has 9
+  assert.strictEqual(W.status(school).ready, true);
+});
+
+test("extra periods go when the week has no room for them, or the subject isn't extra any more", () => {
+  const school = staffed(26), [item] = school.classes;
+  W.shareOut(school, true);
+  const added = () => S.coursesOf(school, item).filter((c) => c.added);
+  S.setPeriods(school, added()[0], 10);
+  S.settle(school);
+  assert.strictEqual(added().length, 2);
+  assert.strictEqual(S.ownPeriods(added()[0]) + 1, S.periodsOf(added()[0]));
+  S.setExtra(school, added()[0], false);
+  assert.strictEqual(added().length, 1);
+  assert.strictEqual(W.status(school).waiting, 1);
+});
+
+test("a file that says nothing about what teachers can teach: it's what they teach now", () => {
+  const school = staffed(26);
+  W.shareOut(school, true);
+  school.teachers.forEach((t) => { t.subjects = []; });
+  const back = again(school);
+  assert.ok(back.teachers.every((t) => t.subjects.length && t.subjects.length < 3));
+  assert.strictEqual(W.status(back).none.length, 0);
+});
+
 test("files that can't be opened say why", () => {
   const why = (text) => { try { T.fet.read(text); } catch (error) { return error.key; } return "opened"; };
   assert.strictEqual(why("hello"), "open.broken");
@@ -200,10 +300,10 @@ test("files that can't be opened say why", () => {
 test("the page's code works in browsers from 2019, and every word exists", () => {
   const app = path.join(__dirname, "..", "app"), read = (name) => fs.readFileSync(path.join(app, name), "utf8");
   const words = JSON.parse(read("lang/en.json")), used = new Set();
-  for (const name of ["xml", "school", "fet", "ui", "pages"]) {
+  for (const name of ["xml", "school", "fet", "who", "ui", "device", "pages"]) {
     const code = read(`js/${name}.js`);
     assert.doesNotMatch(code, /\?\.[a-zA-Z_([]|\?\?|\.replaceAll\(|\.flat\(|\.flatMap\(|\.at\(|Object\.fromEntries|\|\|=/, name);
-    for (const found of code.matchAll(/"((?:app|save|start|open|count|list|week|grid|subjects?|teachers?|class|classes|join|copy|name|ask)\.[a-zA-Z]+)"/g)) used.add(found[1]);
+    for (const found of code.matchAll(/"((?:app|save|start|open|count|list|week|grid|subjects?|teachers?|class|classes|join|copy|name|ask|who|device|share)\.[a-zA-Z]+)"/g)) used.add(found[1]);
   }
   assert.doesNotMatch(read("style.css"), /[;{\s]gap:|aspect-ratio:|inset:/);
   assert.deepStrictEqual([...used].filter((key) => !(key in words)), []);

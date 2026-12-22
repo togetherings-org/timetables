@@ -35,6 +35,7 @@ var Timetables = Timetables || {};
   function change(what) {
     const problem = what();
     if (problem) return problem;
+    S.settle(school);
     clearTimeout(timer);
     timer = setTimeout(store, 400);
     draw();
@@ -52,6 +53,7 @@ var Timetables = Timetables || {};
     const row = (address, title, about, state) => h("li", null, h("a", { href: address, id: "to" + address.slice(2) },
       h("span", { class: "main" }, h("strong", null, title), h("span", { class: "note" }, about)),
       h("span", { class: "state " + state }, t("start." + state))));
+    const sharing = T.who.status(school);
     const both = (a, b) => (b ? t("list.join", { a, b }) : a);
     const kept = school.kept.time.length + school.kept.space.length;
     return [
@@ -67,7 +69,9 @@ var Timetables = Timetables || {};
         !school.teachers.length ? "todo" : noSubjects ? "check" : "done"),
         row("#/classes", t("start.classes"), both(t("count.classes", { n: school.classes.length }),
           notReady ? t("count.classesCheck", { n: notReady }) : ""),
-        !school.classes.length ? "todo" : notReady ? "check" : "done")),
+        !school.classes.length ? "todo" : notReady ? "check" : "done"),
+        row("#/who", t("who.title"), school.courses.length ? whoCount() : t("who.about"), !sharing.started ? "todo" : sharing.ready ? "done" : "check")),
+      T.device.startPart(),
       h("div", { class: "part" }, h("p", { class: "note" }, t("start.next")),
         kept ? h("p", { class: "note" }, t("start.kept", { n: kept })) : null),
       h("div", { class: "part" }, h("label", { for: "school" }, t("start.nameLabel")),
@@ -76,6 +80,9 @@ var Timetables = Timetables || {};
       h("div", { class: "part" }, h("h2", null, t("start.files")),
         h("button", { class: "button", type: "button", id: "save", onclick: saveFile }, t("start.saveFile")),
         h("p", { class: "note" }, t("start.saveNote")),
+        !empty && T.device.canSend() ? [h("button", { class: "button", type: "button", id: "send", onclick: () =>
+          T.device.send(fileName(), T.fet.write(school)).then((sent) => { if (!sent) ask(t("share.failed")); }) }, t("share.school")),
+        h("p", { class: "note" }, t("share.schoolNote"))] : null,
         h("button", { class: "button", type: "button", id: "open", onclick: () => document.getElementById("file").click() }, t("start.openFile")),
         h("input", { type: "file", id: "file", class: "hidden", tabindex: -1, "aria-hidden": "true", onchange: openFile }),
         empty ? null : h("button", { class: "button remove", type: "button", id: "new", onclick: startAgain }, t("start.newSchool"))),
@@ -83,10 +90,11 @@ var Timetables = Timetables || {};
     ];
   }
 
+  const fileName = () => (school.name || t("start.fileName")).replace(/[\\/:*?"<>|]+/g, " ").trim() || t("start.fileName");
+
   function saveFile() {
-    const name = (school.name || t("start.fileName")).replace(/[\\/:*?"<>|]+/g, " ").trim() || t("start.fileName");
     const url = URL.createObjectURL(new Blob([T.fet.write(school)], { type: "application/octet-stream" }));
-    const link = h("a", { href: url, download: name + ".fet" });
+    const link = h("a", { href: url, download: fileName() + ".fet" });
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -259,7 +267,7 @@ var Timetables = Timetables || {};
     const left = school.subjects.filter((subject) => !courses.some((c) => c.subject === subject.name && c.classes.indexOf(item.name) >= 0));
     // The bar has a piece for each period: subjects in two blues, then extras, then empty ones.
     const pieces = [];
-    courses.forEach((course, i) => { for (let k = S.periodsOf(course); k > 0; k -= 1) pieces.push(i % 2 ? "b" : ""); });
+    courses.forEach((course, i) => { for (let k = S.ownPeriods(course); k > 0; k -= 1) pieces.push(i % 2 ? "b" : ""); });
     pieces.length = Math.min(pieces.length, full.set);
     for (let k = 0; k < full.over; k += 1) pieces[pieces.length - 1 - k] = "over";
     for (let k = 0; k < full.empty; k += 1) pieces.push(k < full.extras ? "extra" : "none");
@@ -292,7 +300,7 @@ var Timetables = Timetables || {};
   }
 
   function courseRow(item, course) {
-    const id = "course" + school.courses.indexOf(course), count = S.periodsOf(course), name = course.subject;
+    const id = "course" + school.courses.indexOf(course), count = S.ownPeriods(course), name = course.subject;
     const others = course.classes.filter((other) => other !== item.name);
     const mine = others.length < course.classes.length;
     const fewer = () => {
@@ -307,7 +315,7 @@ var Timetables = Timetables || {};
         course.teachers.length ? h("span", null, names(course.teachers)) : null),
       step(id, name, count, fewer, () => change(() => S.setPeriods(school, course, count + 1)), name),
       choice(id + "-extra", t(course.extra ? "class.yes" : "class.no"), course.extra,
-        () => change(() => { course.extra = !course.extra; }), t("class.extraLabel", { name })));
+        () => change(() => S.setExtra(school, course, !course.extra)), t("class.extraLabel", { name })));
   }
 
   function joinPage(n) {
@@ -351,14 +359,126 @@ var Timetables = Timetables || {};
       } }, t("copy.button")))];
   }
 
+  // ---- Who teaches what
+
+  let showAll = false, others = false, busy = false;
+  const whoCount = () => t("who.count", { n: school.courses.filter((c) => c.teachers.length).length, all: school.courses.length });
+
+  function share(keep) {
+    busy = true;
+    draw();
+    // A moment for the button to change first: on a slow phone, this takes a few seconds.
+    setTimeout(() => { busy = false; change(() => T.who.shareOut(school, keep)); }, 60);
+  }
+
+  const loadWords = (load) => (load.limit === null ? t("count.periods", { n: load.load }) : t("who.load", { n: load.load, most: load.limit })) +
+    (load.over ? ", " + t("who.tooMany", { n: load.over }) : load.under ? ", " + t("who.tooFew", { n: load.under }) : "");
+
+  function whoPage() {
+    const now = T.who.status(school);
+    const head = [top(t("who.title"), "#/")];
+    if (!school.courses.length || !school.teachers.length) {
+      return head.concat(h("div", { class: "part" }, h("p", null, t("who.first")),
+        h("a", { class: "button", href: "#/teachers" }, t("start.teachers")), h("a", { class: "button", href: "#/classes" }, t("start.classes"))));
+    }
+    const missing = school.subjects.map((s) => s.name).filter((name) =>
+      now.none.some((course) => course.subject === name) && !T.who.canTeach(school, name).length);
+    const all = T.who.loads(school);
+    const most = Math.max.apply(null, all.map((l) => Math.max(l.load, l.limit || 0)).concat(1));
+    // The ones to look at first, then the busiest.
+    const people = all.slice().sort((a, b) => b.over - a.over || b.under - a.under || b.load - a.load);
+    const shown = showAll || people.length < 9 ? people : people.slice(0, 6);
+    const tip = now.over.length ? T.who.suggest(school) : null;
+    const left = now.none.length - now.none.filter((course) => missing.indexOf(course.subject) >= 0).length;
+    const button = (id, words, main, tap) => h("button", { class: main ? "button main" : "button", type: "button", id, disabled: busy, onclick: tap }, words);
+    return head.concat(
+      h("div", { class: "fill" }, h("strong", null, whoCount()),
+        now.ready ? h("p", { class: "problem good", role: "status" }, t("who.ready")) : null,
+        missing.length ? h("p", { class: "problem" }, t("who.nobody", { names: names(missing) })) : null,
+        now.started && now.waiting ? h("p", { class: "problem" }, t("who.waiting", { n: now.waiting })) : null),
+      h("div", { class: "part" },
+        !now.started ? h("p", { class: "note" }, t("who.note")) : null,
+        !now.started || left || now.waiting ? button("rest", t(busy ? "who.busy" : now.started ? "who.rest" : "who.share"), true, () => share(true)) : null,
+        now.started ? button("again", t(busy ? "who.busy" : "who.again"), false, () =>
+          ask(t("who.againQuestion"), t("who.again"), null, true).then((yes) => { if (yes) share(false); })) : null),
+      now.over.length ? h("div", { class: "part tip" }, tip ? [
+        h("p", null, t("who.tip", { from: tip.from.name, n: tip.over, subject: tip.course.subject, name: names(tip.course.classes), to: tip.to.name })),
+        button("move", t("who.move", { to: tip.to.name }), false, () => change(() => T.who.choose(tip.course, tip.to.name)))]
+        : h("p", null, t("who.noTip", { names: names(now.over.map((l) => l.teacher.name)) }))) : null,
+      h("section", { class: "part" }, h("h2", null, t("teacher.periods")),
+        shown.map((l) => h("div", { class: "load" },
+          h("strong", null, l.teacher.name), h("span", { class: l.over || l.under ? "bad" : "" }, loadWords(l)),
+          h("div", { class: "track", "aria-hidden": "true" }, h("i", { class: l.over ? "over" : "", style: "width: " + 100 * l.load / most + "%" }),
+            l.limit === null ? null : h("b", { style: "left: " + 100 * l.limit / most + "%" })))),
+        all.some((l) => l.limit !== null) ? h("p", { class: "note" }, t("who.line")) : null,
+        shown.length < people.length ? h("button", { class: "button", type: "button", id: "all", onclick: () => { showAll = true; draw(); } },
+          t("who.more", { n: people.length - shown.length })) : null),
+      h("ul", { class: "rows" }, school.classes.map((item, n) => {
+        const courses = S.coursesOf(school, item), done = courses.filter((c) => c.teachers.length).length;
+        return listRow("#/whoclass/" + n, item.name, t("who.count", { n: done, all: courses.length }),
+          !courses.length || done < courses.length ? "todo" : T.who.stillEmpty(school, item) ? "check" : "done");
+      })));
+  }
+
+  function whoClassPage(n) {
+    const item = school.classes[n];
+    if (!item) return null;
+    return [top(item.name, "#/who"), h("p", { class: "part note" }, t("who.lockNote")),
+      S.coursesOf(school, item).map((course) => {
+        const at = school.courses.indexOf(course), away = course.classes.filter((name) => name !== item.name);
+        const who = course.teachers.length ? names(course.teachers) : t("who.choose");
+        return h("div", { class: "who" }, h("div", { class: "name" }, course.subject,
+          h("span", null, t("count.periods", { n: S.ownPeriods(course) }) + (course.added ? " " + t("who.extra") : "")),
+          away.length ? h("span", null, t(away.length < course.classes.length ? "class.with" : "class.only", { names: names(away) })) : null),
+        h("a", { class: "choice" + (course.teachers.length ? "" : " empty"), id: "who" + at, href: "#/pick/" + at + "/" + n,
+          "aria-label": t("who.label", { subject: course.subject, who }) }, who),
+        course.teachers.length ? choice("lock" + at, t(course.locked ? "who.locked" : "who.lock"), course.locked,
+          () => change(() => { course.locked = !course.locked; }), t("who.lockLabel", { subject: course.subject })) : h("span"));
+      })];
+  }
+
+  function pickPage(at, n) {
+    const course = school.courses[at], item = school.classes[n];
+    if (!course || !item) return null;
+    const back = "#/whoclass/" + n, all = T.who.loads(school).sort((a, b) => a.load - b.load);
+    const pick = (name) => () => { change(() => T.who.choose(course, name)); go(back); };
+    const row = (l) => h("button", { class: "person", type: "button", id: "pick" + school.teachers.indexOf(l.teacher),
+      "aria-pressed": course.teachers.indexOf(l.teacher.name) >= 0 ? "true" : "false", onclick: pick(l.teacher.name) },
+    h("strong", null, l.teacher.name), h("span", null, loadWords(l)));
+    const can = all.filter((l) => l.teacher.subjects.indexOf(course.subject) >= 0), rest = all.filter((l) => can.indexOf(l) < 0);
+    return [top(t("who.pick", { subject: course.subject, name: names(course.classes) }), back),
+      h("section", { class: "part" }, h("h2", null, t("who.can", { subject: course.subject })),
+        can.length ? can.map(row) : h("p", { class: "note" }, t("who.nobodyCan"))),
+      rest.length ? h("section", { class: "part" }, others ? [h("h2", null, t("who.others")), rest.map(row)]
+        : h("button", { class: "button", type: "button", id: "others", onclick: () => { others = true; draw(); } }, t("who.showOthers"))) : null,
+      course.teachers.length ? h("div", { class: "part" },
+        h("button", { class: "button remove", type: "button", id: "nobody", onclick: pick("") }, t("who.clear"))) : null];
+  }
+
+  // ---- Sharing this page
+
+  function sharePage() {
+    const link = T.device.LINK, code = T.device.CODE;
+    return [top(t("share.title"), "#/"),
+      h("section", { class: "part" }, h("h2", null, t("share.online")), h("p", { class: "note" }, t("share.codeNote")),
+        h("svg", { class: "code", viewBox: "0 0 " + code.size + " " + code.size, role: "img", "aria-label": t("share.code"), "shape-rendering": "crispEdges" },
+          h("path", { d: code.path, stroke: "#000" })),
+        h("p", { class: "link" }, link.replace("https://", "")),
+        T.device.canShareLink() ? h("button", { class: "button main", type: "button", id: "share-link", onclick: () => T.device.shareLink() }, t("share.link"))
+          : h("button", { class: "button main", type: "button", id: "copy-link", onclick: () => T.device.copyLink().then((done) =>
+            ask(t(done ? "share.copied" : "share.failed"))) }, t("share.copy"))),
+      h("section", { class: "part" }, h("h2", null, t("share.schoolTitle")), h("p", { class: "note" }, t("share.schoolHow")))];
+  }
+
   // ---- Showing the page in the address
 
   const PAGES = { "": startPage, week: weekPage, subjects: subjectsPage, subject: subjectPage, teachers: teachersPage,
-    teacher: teacherPage, classes: classesPage, class: classPage, join: joinPage, copy: copyPage };
+    teacher: teacherPage, classes: classesPage, class: classPage, join: joinPage, copy: copyPage,
+    who: whoPage, whoclass: whoClassPage, pick: pickPage, share: sharePage };
 
   function draw() {
     const parts = location.hash.replace(/^#\/?/, "").split("/"), page = document.getElementById("page");
-    const content = S.has(PAGES, parts[0]) ? PAGES[parts[0]](Number(parts[1])) : null;
+    const content = S.has(PAGES, parts[0]) ? PAGES[parts[0]](Number(parts[1]), Number(parts[2])) : null;
     if (!content) { location.replace("#/"); return; }
     // The same page drawn again keeps its focus and its place; a new one starts at the top.
     const again = drawn === location.hash, focus = again && document.activeElement ? document.activeElement.id : "";
@@ -366,19 +486,40 @@ var Timetables = Timetables || {};
     page.textContent = "";
     page.appendChild(h("main", null, content));
     drawn = location.hash;
+    if (pressed) pressed.lost = true;
     window.scrollTo(0, again ? place : 0);
     const next = focus && document.getElementById(focus);
     if (next) next.focus({ preventScroll: true });
     document.title = page.querySelector("h1").textContent + " | " + t("app.name");
   }
 
+  // Tapping a button right after typing: leaving the box draws the page again, and the button under the finger is a new
+  // one that never gets the tap. So it's passed on.
+  let pressed = null;
+  function passOnTaps() {
+    document.addEventListener("mousedown", (event) => {
+      const control = event.target.closest ? event.target.closest("#page button, #page a") : null;
+      pressed = control && { id: control.id, href: control.getAttribute("href"), lost: false };
+    }, true);
+    document.addEventListener("mouseup", () => {
+      const was = pressed;
+      pressed = null;
+      if (!was || !was.lost) return;
+      const again = was.id ? document.getElementById(was.id)
+        : Array.prototype.find.call(document.querySelectorAll("#page a"), (link) => link.getAttribute("href") === was.href);
+      if (again) again.click();
+    }, true);
+  }
+
   T.start = () => {
     load();
-    window.addEventListener("hashchange", () => { adding = false; joining = null; copying = []; draw(); });
+    passOnTaps();
+    window.addEventListener("hashchange", () => { adding = false; joining = null; copying = []; others = false; draw(); });
     window.addEventListener("pagehide", () => { if (timer) store(); });
     document.addEventListener("visibilitychange", () => { if (document.hidden && timer) store(); });
     // Another tab changed the school: show that one, so neither writes over the other.
     window.addEventListener("storage", (event) => { if (event.key === KEY && !timer) { load(); draw(); } });
     draw();
+    T.device.start(() => { if (timer) store(); });
   };
 })(Timetables);

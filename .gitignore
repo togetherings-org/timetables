@@ -5,3 +5,4 @@ __pycache__/
 app/timetables.html
 screenshots/
 _site/
+!app/site/*.png

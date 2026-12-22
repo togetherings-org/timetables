@@ -17,6 +17,10 @@
 - Makes the timetable on the phone or computer, with the engine, and shows it for each class and teacher: day by day on
   phones, as a table on wider screens, and on paper. It says what to put right first, how far it is, and what's hardest
   to place when it doesn't fit. After a change to the school, it says what no longer fits.
+- Rules as sentences with blanks to fill, found by typing a name or a word: double periods, two subjects one after the
+  other, limits for teachers (in a row, in a day, days at school, free periods, and last periods), a subject's time of
+  day, fixed times, and shared rooms. Each one must be kept, or is kept if possible, and the timetable says how often a
+  wish wasn't kept.
 - Opens files that FET saved with their timetable.
 - Opens and saves FET's `.fet` files, and keeps the rules it doesn't know.
 - The name: **Faya Timetables**, built on FET, on its pages, when installed, and in the README. (Installed, the

@@ -15,6 +15,7 @@
 //   courses: [{ subject, classes: [names], teachers: [names], lessons: [{ id, length, group, rest }],
 //               extra: it can take one more period, added: it has one now (its last lesson),
 //               locked: sharing out again leaves its teacher alone }],
+//   rules: the ones people added: see sentences.js,
 //   timetable: null, or { made: the date, at: { lesson id: the slot it starts in } },
 //   kept: { time, space, activities: [elements], other: { tag: element } }: what this tool doesn't know, kept as it was
 // }
@@ -37,7 +38,7 @@ var Timetables = Timetables || {};
       name: "", comments: "", version: "", days: WEEK.slice(0, 5),
       periods: ["1", "2", "3", "4", "5", "6", "7", "8"].map((name) => ({ name, shift: 0 })),
       twoShifts: false, sameEveryDay: false, breaks: { 4: true }, blocked: {},
-      subjects: [], teachers: [], classes: [], years: [], courses: [], timetable: null,
+      subjects: [], teachers: [], classes: [], years: [], courses: [], rules: [], timetable: null,
       kept: { time: [], space: [], activities: [], other: {} },
     };
   }
@@ -62,15 +63,21 @@ var Timetables = Timetables || {};
 
   const keptLists = (school) => [school.kept.time, school.kept.space, school.kept.activities];
 
-  // How many kept rules are about any of these names, so people can be told before they go.
+  // The blanks of people's own rules (sentences.js) that hold each kind of name.
+  const BLANKS = { subject: "Subject", second: "Subject", teacher: "Teacher", group: "Students", day: "Day", period: "Hour" };
+  const about = (rule, kind, names) => Object.keys(rule.values).some((blank) => BLANKS[blank] === kind && names.indexOf(rule.values[blank]) >= 0);
+
+  // How many rules are about any of these names, so people can be told before they go.
   function countKept(school, kind, names) {
-    return keptLists(school).reduce((sum, list) => sum + list.filter((e) => mentions(e, kind, names)).length, 0);
+    return keptLists(school).reduce((sum, list) => sum + list.filter((e) => mentions(e, kind, names)).length, 0) +
+      school.rules.filter((rule) => about(rule, kind, names)).length;
   }
 
   function dropKept(school, kind, names) {
     ["time", "space", "activities"].forEach((list) => {
       school.kept[list] = school.kept[list].filter((e) => !mentions(e, kind, names));
     });
+    school.rules = school.rules.filter((rule) => !about(rule, kind, names));
   }
 
   function renameKept(school, kind, before, after) {
@@ -79,6 +86,9 @@ var Timetables = Timetables || {};
     });
     keptLists(school).forEach((list) => list.forEach(change));
     Object.keys(school.kept.other).forEach((tag) => change(school.kept.other[tag]));
+    school.rules.forEach((rule) => Object.keys(rule.values).forEach((blank) => {
+      if (BLANKS[blank] === kind && rule.values[blank] === before) rule.values[blank] = after;
+    }));
   }
 
   // ---- Names. Each returns null, or why the name can't be used: "blank" or "taken".
@@ -339,6 +349,22 @@ var Timetables = Timetables || {};
     }
   }
 
+  // Gives a course this many doubles, as far as its own periods go. Longer lessons, from a FET file, stay.
+  function setDoubles(school, course, wanted) {
+    const own = () => (course.added ? course.lessons.slice(0, -1) : course.lessons);
+    const singles = () => own().filter((lesson) => lesson.length === 1), doubles = () => own().filter((lesson) => lesson.length === 2);
+    while (doubles().length < wanted && singles().length > 1) {
+      const list = singles();
+      dropLesson(school, course, list[list.length - 1]);
+      list[0].length = 2;
+    }
+    while (doubles().length > wanted) {
+      const list = doubles(), periods = ownPeriods(course);
+      list[list.length - 1].length = 1;
+      setPeriods(school, course, periods);
+    }
+  }
+
   // Every double as single periods.
   function splitDoubles(school) {
     school.courses.forEach((course) => {
@@ -451,7 +477,7 @@ var Timetables = Timetables || {};
     WEEK, slot, has, tidy, newSchool, isEmpty, countKept, setsUnder, inShift, weekLength, toggleSlot, addDay, removeDay,
     addPeriod, removePeriod, toggleBreak, setTwoShifts, addSubject, renameSubject, removeSubject, addTeacher,
     renameTeacher, removeTeacher, addClass, renameClass, removeClass, periodsOf, ownPeriods, addCourse, removeCourse, setPeriods,
-    setAdded, setExtra, settle, splitDoubles,
+    setAdded, setExtra, settle, setDoubles, splitDoubles,
     coursesOf, periodsSet, fullness, courseFor, joinClasses, copyCourses, containers,
   };
 })(Timetables);

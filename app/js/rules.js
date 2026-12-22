@@ -59,8 +59,8 @@ var Timetables = Timetables || {};
     school.teachers.forEach((teacher) => { if (teacher.row === "never") never[teacher.name] = true; });
     school.courses.forEach((course) => {
       if (course.lessons.length < 2 || course.lessons.some((lesson) => S.has(known, String(lesson.id)))) return;
-      // When it can't be helped (six lessons in five days), the two on one day are in a row.
-      const row = !course.teachers.some((name) => S.has(never, name));
+      // When it can't be helped (six lessons in five days), the two on one day are in a row, unless that isn't allowed.
+      const row = !course.teachers.some((name) => S.has(never, name)) && !T.sentences.apart(school, course);
       const lessons = idsOf(course), days = school.days.length;
       // With far more lessons than days, each five (or so) go on different days, which spreads them all evenly.
       const size = lessons.length > 1.5 * days ? days : lessons.length;
@@ -99,13 +99,14 @@ var Timetables = Timetables || {};
       }
     });
 
+    const theirs = T.sentences.build(school);
     // A class with empty periods has them at the end of the day.
     school.classes.forEach((item) => {
       if (T.who.stillEmpty(school, item) < 1) return;
       time.push(rule("ConstraintStudentsSetMaxGapsPerWeek", [make("Max_Gaps", 0), make("Students", item.name)]));
       time.push(rule("ConstraintStudentsSetEarlyMaxBeginningsAtSecondHour", [make("Max_Beginnings_At_Second_Hour", 0), make("Students", item.name)]));
     });
-    return { time, space: [] };
+    return { time: time.concat(theirs.time), space: theirs.space };
   }
 
   // One rule as plain text, whatever program wrote it.
@@ -132,5 +133,5 @@ var Timetables = Timetables || {};
     school.kept.space = school.kept.space.filter(keep);
   }
 
-  T.rules = { build, takeAway, rule };
+  T.rules = { build, takeAway, rule, ids };
 })(Timetables);

@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent / "engine"
-SCRIPTS = ["xml", "school", "fet", "who", "rules", "check", "solve", "ui", "engine", "device", "pages"]
+SCRIPTS = ["xml", "school", "fet", "who", "sentences", "rules", "check", "solve", "ui", "engine", "device", "pages"]
 ICONS = ["icon-192.png", "icon-512.png", "icon-maskable.png", "icon.svg"]
 SITE_LINKS = """<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">

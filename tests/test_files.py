@@ -1,6 +1,7 @@
 """The engine accepts the page's .fet files, and its timetables keep to them. Needs Node.js."""
 
 import json
+import random
 import subprocess
 import tempfile
 import unittest
@@ -15,7 +16,7 @@ TESTS = Path(__file__).resolve().parent
 MAKE = """const T = require('./load_app.js'), { makeTimetable } = require('./make_timetable.js');
 const school = T.fet.read(require('fs').readFileSync(0, 'utf8')), reply = makeTimetable(school);
 process.stdout.write(JSON.stringify({ ok: reply.ok, log: reply.log, fet: T.fet.write(school, { rules: true }), activities: reply.activities,
-  problems: reply.ok ? T.check.problems(school) : [], places: school.timetable && school.timetable.at }));"""
+  problems: reply.ok ? T.check.problems(school).map((p) => [p.key, p.values]) : [], places: school.timetable && school.timetable.at }));"""
 AGAIN = "const T = require('./load_app.js'); const fs = require('fs'); process.stdout.write(T.fet.write(T.fet.read(fs.readFileSync(0, 'utf8'))));"
 
 
@@ -66,6 +67,28 @@ class FileTest(unittest.TestCase):
             adjacent[row] = int(node("rows.js", "count", text=made["fet"]))
         self.assertEqual(adjacent["never"], 0)
         self.assertGreater(adjacent["wanted"], 25)
+
+    def test_every_kind_of_rule(self):
+        for name in ("rules", "wishes", "same-rules"):
+            with self.subTest(name):
+                made = self.make(node("with_rules.js", name))
+                if name == "rules":
+                    self.assertGreater(made["fet"].count("<Duration>2</Duration>"), 8)
+                    self.notices(made)
+
+    def notices(self, made):
+        """The checker finds every kind of broken rule when the lessons change places at random."""
+        result = ET.fromstring(made["activities"])
+        lessons, places = list(result.iterfind("Activity")), []
+        for lesson in lessons:
+            places.append((lesson.findtext("Day"), lesson.findtext("Hour")))
+        random.Random(5).shuffle(places)
+        for lesson, (day, hour) in zip(lessons, places):
+            lesson.find("Day").text, lesson.find("Hour").text = day, hour
+        found = "\n".join(check_timetable.problems(made["fet"], ET.tostring(result, encoding="unicode")))
+        for words in ("MaxGapsPerWeek is", "MaxDaysPerWeek is", "MaxHoursContinuously is", "of the chosen times", "are in a row",
+                      "one after the other", "at a time it may have", "starts at a time it may not", "room Hall has"):
+            self.assertIn(words, found)
 
     def test_the_same_every_day(self):
         """With the last period off on Friday."""

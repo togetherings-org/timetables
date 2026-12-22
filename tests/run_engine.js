@@ -21,7 +21,7 @@ globalThis.postMessage = (reply) => {
 vm.runInThisContext(fs.readFileSync(path.join(built, "fet-cl.js"), "utf8"));
 vm.runInThisContext(fs.readFileSync(path.join(engine, "worker.js"), "utf8"));
 globalThis.onmessage({ data: {
-  wasm: new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(built, "fet-cl.wasm.gz")))),
+  module: new WebAssembly.Module(zlib.gunzipSync(fs.readFileSync(path.join(built, "fet-cl.wasm.gz")))),
   fet: new Uint8Array(fs.readFileSync(school)),
   options,
 } });

@@ -5,6 +5,7 @@
 Set DESKTOP_FET to a desktop fet-cl of the same version to also check that both make exactly the same timetables.
 """
 
+import gzip
 import hashlib
 import json
 import os
@@ -62,6 +63,43 @@ class EngineTest(unittest.TestCase):
             reply, activities = run_engine(fet, folder, "--timelimitseconds=20", *SEED)
         self.assertFalse(reply["ok"])
         self.assertEqual(activities, "")
+
+
+def function_sizes(wasm):
+    """The size in bytes of every function in a WebAssembly file."""
+    def number(at):  # an unsigned LEB128 number, and where the next thing starts
+        value = shift = 0
+        while True:
+            byte = wasm[at]
+            at += 1
+            value |= (byte & 0x7F) << shift
+            shift += 7
+            if byte < 0x80:
+                return value, at
+
+    at = 8
+    while at < len(wasm):
+        section = wasm[at]
+        length, at = number(at + 1)
+        if section == 10:  # code
+            count, start = number(at)
+            sizes = []
+            for _ in range(count):
+                size, start = number(start)
+                sizes.append(size)
+                start += size
+            return sizes
+        at += length
+    raise ValueError("no code in the file")
+
+
+class MemoryTest(unittest.TestCase):
+    def test_no_giant_functions(self):
+        """Browsers optimize one function at a time, and a giant one takes more memory than a phone has: with one of
+        2.8 MB, Chrome needed about 2 GB and closed the page on a phone. See engine/build.sh."""
+        built = Path(os.environ.get("ENGINE_BUILT") or ROOT / "engine/built")
+        largest = max(function_sizes(gzip.decompress((built / "fet-cl.wasm.gz").read_bytes())))
+        self.assertLess(largest, 600_000)
 
 
 class CheckerTest(unittest.TestCase):

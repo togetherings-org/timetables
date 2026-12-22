@@ -40,6 +40,12 @@ with sync_playwright() as playwright:
     page.tap("#stop")
     page.wait_for_function(FINISHED)
     assert "Strict rules: Stopped" in page.input_value("#text")
+
+    page.evaluate("document.getElementById('text').value = ''")
+    page.tap("#go")
+    page.wait_for_function("document.querySelectorAll('.r')[1].textContent.includes('…')")
+    page.reload()  # as when a phone's browser closes the page
+    assert "The page closed during: Strict rules" in page.input_value("#text")
     assert not errors, errors
     browser.close()
 print("The speed test page works")

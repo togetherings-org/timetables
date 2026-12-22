@@ -64,7 +64,10 @@ compile "$SRC/engine/generate.cpp"      # alone, because of the memory it needs
 } | xargs -P "$JOBS" -I{} bash -c 'compile "$1"' _ {}
 
 mkdir -p "$ENGINE/built"
-em++ -O2 $(ls "$OBJ"/*.o | LC_ALL=C sort) "$WORK"/qt/lib/libQt6Core.a "$WORK"/qt/lib/libQt6BundledPcre2.a "$WORK"/qt/lib/libQt6BundledZLIB.a \
+# one-caller-inline-max-function-size: without a limit, the last step (wasm-opt) puts functions with one caller inside it,
+# which made FET's main solving function so large that Chrome needed about 2 GB of memory to optimize it: phones closed
+# the page. tests/test_engine.py checks the size of the largest function.
+em++ -O2 -s BINARYEN_EXTRA_PASSES=--one-caller-inline-max-function-size=100 $(ls "$OBJ"/*.o | LC_ALL=C sort) "$WORK"/qt/lib/libQt6Core.a "$WORK"/qt/lib/libQt6BundledPcre2.a "$WORK"/qt/lib/libQt6BundledZLIB.a \
 	--bind -o "$WORK/fet-cl.js" -s MODULARIZE=1 -s EXPORT_NAME=createFet -s ENVIRONMENT=web,worker,node \
 	-s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=64MB -s MAXIMUM_MEMORY=2GB -s TOTAL_STACK=16MB -s EXIT_RUNTIME=0 \
 	-s FORCE_FILESYSTEM=1 -s EXPORTED_FUNCTIONS=_fetRun,_malloc,_free -s EXPORTED_RUNTIME_METHODS=ccall,FS

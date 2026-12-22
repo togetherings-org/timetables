@@ -36,17 +36,21 @@ const SEED=['10=11','11=12','12=13','20=21','21=22','22=23'].map(s=>'--randomsee
 let worker=null,abort=null,engine=null;
 function draw(){ $('list').textContent='';for(const t of tests){const d=document.createElement('div');d.className='t';const a=document.createElement('div'),b=document.createElement('strong'),p=document.createElement('p'),r=document.createElement('div');b.textContent=t.name;p.textContent=t.desc;r.className='r';r.textContent=t.res||'';a.append(b,p);d.append(a,r);$('list').append(d);t.el=r}}
 draw();
+// If the browser closes the page part-way, say how far it got next time (where the browser allows saving).
+const keep=v=>{try{v?localStorage.setItem('speed-test',v):localStorage.removeItem('speed-test')}catch(e){}};
+let last=null;try{last=localStorage.getItem('speed-test')}catch(e){}
+if(last){$('text').value='Timetable speed test (FET __VERSION__)\n'+info+'\nThe page closed during: '+last;$('done').hidden=false}
 async function run(t,limit){
  t.el.textContent='Getting ready';
- if(!engine)engine={wasm:await unzip(DATA.wasm),js:dec.decode(await unzip(DATA.js))};
+ if(!engine)engine={module:await WebAssembly.compile(await unzip(DATA.wasm)),js:dec.decode(await unzip(DATA.js))};
  t.bytes=t.bytes||await unzip(t.fet);
  const url=URL.createObjectURL(new Blob([engine.js],{type:'text/javascript'}));
- const s=performance.now(),tick=setInterval(()=>t.el.textContent=Math.round((performance.now()-s)/1000)+' s…',500);
- const m=await new Promise(done=>{worker=new Worker(url);abort=()=>done({ok:false,stopped:true});worker.onmessage=e=>done(e.data);worker.onerror=e=>done({ok:false,error:e.message||'the engine stopped'});worker.postMessage({wasm:engine.wasm,fet:t.bytes,options:['--timelimitseconds='+limit,...SEED]})});
- clearInterval(tick);worker.terminate();worker=null;URL.revokeObjectURL(url);
+ const s=performance.now(),tick=setInterval(()=>{const n=Math.round((performance.now()-s)/1000);t.el.textContent=n+' s…';keep(t.name+', after '+n+' s')},500);
+ const m=await new Promise(done=>{worker=new Worker(url);abort=()=>done({ok:false,stopped:true});worker.onmessage=e=>done(e.data);worker.onerror=e=>done({ok:false,error:e.message||'the engine stopped'});worker.postMessage({module:engine.module,fet:t.bytes,options:['--timelimitseconds='+limit,...SEED]})});
+ clearInterval(tick);keep('');worker.terminate();worker=null;URL.revokeObjectURL(url);
  t.m=m;t.res=m.ok?(m.runMs/1000).toFixed(1)+' s':m.stopped?'Stopped':m.error?'Failed':/Time exceeded/.test(m.log)?'Not solved in time':'Not solved';t.el.textContent=t.res;
  if(m.ok)show(t);return m}
-function report(){const L=['Timetable speed test (FET __VERSION__)',info];for(const t of tests)if(t.m)L.push(t.name+': '+t.res+(t.m.startMs?', engine start '+(t.m.startMs/1000).toFixed(1)+' s, memory '+Math.round(t.m.memory/1e6)+' MB':'')+(t.m.error?' | '+t.m.error:'')+(!t.m.ok&&t.m.log?' | '+t.m.log.replace(/\n/g,' / '):''));$('text').value=L.join('\n');$('done').hidden=false}
+function report(){const L=['Timetable speed test (FET __VERSION__)',info];for(const t of tests)if(t.m)L.push(t.name+': '+t.res+(t.m.startMs?', engine start '+(t.m.startMs/1000).toFixed(1)+' s, engine memory '+Math.round(t.m.memory/1e6)+' MB':'')+(t.m.error?' | '+t.m.error:'')+(!t.m.ok&&t.m.log?' | '+t.m.log.replace(/\n/g,' / '):''));$('text').value=L.join('\n');$('done').hidden=false}
 async function all(list,limit){$('go').disabled=$('file').disabled=true;$('stop').disabled=false;let lock;try{lock=await navigator.wakeLock.request('screen')}catch(e){}
  try{for(const t of list){const m=await run(t,limit);report();if(m.stopped)break}}catch(e){$('text').value='Failed: '+e+'\n'+info;$('done').hidden=false}
  try{lock&&lock.release()}catch(e){}$('go').disabled=$('file').disabled=false;$('stop').disabled=true}

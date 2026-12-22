@@ -19,3 +19,5 @@
   to place when it doesn't fit. After a change to the school, it says what no longer fits.
 - Opens files that FET saved with their timetable.
 - Opens and saves FET's `.fet` files, and keeps the rules it doesn't know.
+- The name: **Faya Timetables**, built on FET, on its pages, when installed, and in the README. (Installed, the
+  home screen still says "Timetables", which fits under an icon.)

@@ -1,5 +1,5 @@
 {
-  "app.name": "Timetables",
+  "app.name": "Faya Timetables",
   "app.noName": "Our school",
   "app.back": "Back",
   "save.saved": "Saved on this device",
@@ -22,7 +22,7 @@
   "start.newQuestion": "Start a new school? This removes the one on this device. Save a file first if you want to keep it.",
   "start.openQuestion": "Open this file? It replaces the school on this device. Save a file first if you want to keep it.",
   "start.kept": { "one": "This file has 1 FET rule that this page can't show yet. It stays in the file.", "other": "This file has {n} FET rules that this page can't show yet. They stay in the file." },
-  "start.about": "Free software under the GNU Affero General Public License.",
+  "start.about": "Built on FET. Free software under the GNU Affero General Public License.",
   "start.source": "Source code",
   "start.fileName": "school",
 
@@ -240,7 +240,7 @@
   "device.newer": "A new version is ready.",
   "device.update": "Use the new version",
 
-  "share.title": "Share Timetables",
+  "share.title": "Share Faya Timetables",
   "share.online": "With the internet",
   "share.codeNote": "Point another phone's camera at this code, or send the link.",
   "share.code": "QR code of the link",

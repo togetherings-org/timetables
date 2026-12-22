@@ -6,9 +6,13 @@ const NAME = "timetables-/*VERSION*/";
 const FILES = [/*FILES*/];
 const here = (file) => new URL(file, self.registration.scope).href;
 
+// The engine is most of the download, and its name changes when it does: an older copy with the same name will do.
+const fetchOne = (cache, file) => (/^engine-/.test(file) ? caches.match(here(file)) : Promise.resolve(null))
+  .then((found) => (found ? cache.put(here(file), found) : cache.add(new Request(here(file), { cache: "reload" }))));
+
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(NAME)
-    .then((cache) => cache.addAll(FILES.map((file) => new Request(here(file), { cache: "reload" }))))
+    .then((cache) => Promise.all(FILES.map((file) => fetchOne(cache, file))))
     .then(() => self.skipWaiting()));
 });
 

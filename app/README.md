@@ -9,7 +9,11 @@ website, from the box, or opened as a file.
 | `js/fet.js` | Reads and writes `.fet` files. |
 | `js/xml.js` | A small XML reader and writer. |
 | `js/who.js` | Who teaches what: sharing the courses between the teachers, and the extra periods. |
+| `js/rules.js` | The rules this page adds for FET: different days, breaks, two periods in a row, and no holes. |
+| `js/check.js` | What each class and teacher has when, and what's wrong with a timetable. Without FET. |
+| `js/solve.js` | What to put right first, the file for the engine, and its answer. |
 | `js/ui.js` | Parts that several pages share. |
+| `js/engine.js` | Loads the engine, only when it's needed, and runs it in the background. |
 | `js/device.js` | Installing, working without the internet, and sharing. |
 | `js/pages.js` | The pages, and keeping the school in the browser's storage. |
 | `lang/en.json` | Every word people see. |
@@ -26,6 +30,11 @@ The only format is FET's own, for saving, opening, and the browser's storage.
   can take an extra period (and which have one now), locked teachers, breaks, shifts, and "the same every day". They're on one line at the end of the school's
   comments, which FET keeps. Someone's own comments stay above it.
 - **What teachers can teach** is FET's Qualified_Subjects. When a file has none, it's what they teach now.
+- **The timetable** is on our line too, so that FET can still make another one from the file. A file that FET saved with its
+  own timetable (a time for every lesson, none of them locked) opens with it.
+- **The rules in `js/rules.js`** are written in the files people save and send, so FET follows them too. Opening such a file
+  takes them away again. The copy in the browser's storage leaves them out.
+- **The same timetable every day:** FET gets a school with one day, and `js/solve.js` puts its answer on every day.
 - **Joined classes** are one FET activity with several students sets. **Blocked periods** are FET's break times. With
   **two shifts**, the afternoon's periods follow the morning's, and each class is "not available" in the other shift.
 - **Classes** are FET's years, or a year's groups when the groups have most of the lessons (JSS 1, with JSS 1A and 1B).
@@ -37,6 +46,9 @@ The only format is FET's own, for saving, opening, and the browser's storage.
 on the phone and opens that one first; a newer version arrives behind it, and the start page offers it. This needs `https://`
 (or localhost), so from the box's plain `http://` address the page works but can't be installed.
 
+The engine is most of the download (1.5 MB), so its files are named by their contents: `sw.js` keeps them when a new version
+has the same engine.
+
 The school stays in the browser's storage, and moves between phones only as a file. Browsers refuse to send `.fet` files, so
 **Send the school** names it `.fet.txt`; **Open a file** takes both.
 
@@ -47,4 +59,5 @@ for each run of dark squares. `tests/test_site.py` checks it against the link.
 
 The target is a Tecno Pop 3: 320 pixels wide, 1 GB of memory, and perhaps a browser from 2019 that never updates. So no
 `?.`, `??`, `replaceAll`, or `Array.flat`, and no `gap` between flex items (grids can have one: write `grid-gap`).
-`tests/test_app.js` looks for these. The page never loads the engine until someone makes a timetable.
+`tests/test_app.js` looks for these. The page never loads the engine until someone makes a timetable. If the phone
+still closes the page while it works, the next visit says so, and suggests a better phone.

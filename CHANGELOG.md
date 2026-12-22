@@ -14,6 +14,10 @@
 - The website can be installed on a phone or computer, opens without the internet, and says when there's a new version.
 - Share the page with a link or a QR code, and send the school by WhatsApp, Bluetooth, or another app where the browser
   allows it.
+- Makes the timetable on the phone or computer, with the engine, and shows it for each class and teacher: day by day on
+  phones, as a table on wider screens, and on paper. It says what to put right first, how far it is, and what's hardest
+  to place when it doesn't fit. After a change to the school, it says what no longer fits.
+- Opens files that FET saved with their timetable.
 - Opens and saves FET's `.fet` files, and keeps the rules it doesn't know.
 - The name: **Faya Timetables**, built on FET, on its pages, when installed, and in the README. (Installed, the
   home screen still says "Timetables", which fits under an icon.)

@@ -25,7 +25,7 @@
 - Tests: `node --test tests/test_app.js`, `python -m unittest discover -s tests`, `python tests/browser_app_test.py`, then
   `python speed-test/build.py` and `python tests/browser_speed_test.py` (`CHROME=/usr/bin/google-chrome` to use an
   installed Chrome).
-  `tests/check_timetable.py` checks timetables without FET's code: teach it each new kind of rule.
+  `tests/check_timetable.py` and `app/js/check.js` check timetables without FET's code: teach them each new kind of rule.
 - **The version changes only in the first pull request after a release is published** (check the latest release first),
   never again before the next release: a significant update bumps the minor number (0.6.0 to 0.7.0), a smaller one only
   the patch (0.6.0 to 0.6.1). Later pull requests add to that version's CHANGELOG section (a plain `## X.Y.Z` heading).

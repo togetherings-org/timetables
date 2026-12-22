@@ -5,9 +5,9 @@ A tool for making school timetables: enter the teachers, subjects, classes, and 
 timetables to review, change, print, and share. For people with no coding experience, on phones as well as computers,
 with or without the internet.
 
-**It can't make timetables yet.** You can enter the week, subjects, teachers, and classes, share the classes out between
-the teachers, and save it all as a file that [FET](https://lalescu.ro/liviu/fet/) can open. Next come the rules, and
-making the timetables. The plan is in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
+**It's new, and still being tested.** You can enter the week, subjects, teachers, and classes, share the classes out
+between the teachers, and make, view, and print the timetable. [FET](https://lalescu.ro/liviu/fet/) can open the files it
+saves. Next come rules in plain words, and changing a timetable by hand. The plan is in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
 
 **Try it:** [faya.togetherings.org/timetables](https://faya.togetherings.org/timetables/). To install it, tap
 **Install it** on the start page, or **Add to Home screen** in the browser's menu. After that, it opens without the internet.
@@ -23,7 +23,7 @@ making the timetables. The plan is in [togetherings-org/plans#53](https://github
 
 ## Get the page as a file
 
-Run `python app/build.py`. It makes `app/timetables.html`, one file of about 120 KB that works without the internet: copy it
+Run `python app/build.py`. It makes `app/timetables.html`, one file of about 2 MB that works without the internet: copy it
 to a phone or computer, and open it in a browser.
 
 ## Try the speed test

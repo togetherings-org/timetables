@@ -67,12 +67,14 @@ var Timetables = Timetables || {};
 
     readLessons(school, first(root, "Activities_List"));
     readRules(school, root);
+    readFetTimetable(school);
     root.children.filter((e) => KNOWN.indexOf(e.name) < 0).forEach((e) => { school.kept.other[e.name] = e; });
     school.classes = findClasses(school);
     if (mark >= 0) {
       let ours = null;
       try { ours = JSON.parse(comments.slice(mark + MARK.length)); } catch (error) { /* changed by hand: do without it */ }
       if (ours && typeof ours === "object") readOurs(school, ours);
+      if (ours && ours.rules === true) T.rules.takeAway(school);
     }
     // Most FET files don't say what each teacher can teach. Then it's what they teach now.
     if (!school.teachers.some((teacher) => teacher.subjects.length)) {
@@ -122,6 +124,19 @@ var Timetables = Timetables || {};
     });
   }
 
+  // A file FET saved with its timetable gives every lesson a time that isn't locked. That's a timetable, not rules.
+  function readFetTimetable(school) {
+    const isPlace = (e) => (e.name === "ConstraintActivityPreferredStartingTime" || e.name === "ConstraintActivityPreferredRoom") &&
+      always(e) && textOf(e, "Permanently_Locked") === "false";
+    const at = {};
+    school.kept.time.filter(isPlace).forEach((e) => { at[textOf(e, "Activity_Id")] = slot(textOf(e, "Day"), textOf(e, "Hour")); });
+    const lessons = school.courses.reduce((list, course) => list.concat(course.lessons), []);
+    if (!lessons.length || !lessons.every((lesson) => has(at, lesson.id))) return;
+    school.timetable = { made: "", at };
+    school.kept.time = school.kept.time.filter((e) => !isPlace(e));
+    school.kept.space = school.kept.space.filter((e) => !isPlace(e));
+  }
+
   // FET has years, divided into groups. Some schools' classes are the years, and the groups are halves of a class; in
   // others, a year is JSS 1 and its groups are the classes. When the groups have most of the lessons, they're the classes.
   function findClasses(school) {
@@ -146,7 +161,10 @@ var Timetables = Timetables || {};
     return classes;
   }
 
-  // ours = { same: true, breaks: [periods], second: { periods: [], classes: [] },
+  // The times of a timetable, by the names of days and periods, which may have changed places in FET since.
+  // ours.timetable = { made: "2026-12-22", days: [], periods: [], at: [lesson id, place in the week, ...] }
+  //
+  // ours = { same: true, rules: true (the file has the rules of rules.js), breaks: [periods], second: { periods: [], classes: [] },
   //          teachers: { name: [most (0: no limit), fewest, row] }, and by each course's first lesson, extra: [], added: [], locked: [] }
   function readOurs(school, ours) {
     const list = (value) => (Array.isArray(value) ? value : []);
@@ -163,6 +181,16 @@ var Timetables = Timetables || {};
       // The rules that keep each class to its shift are made again when the file is saved.
       school.kept.time = school.kept.time.filter((e) => !(e.name === "ConstraintStudentsSetNotAvailableTimes" &&
         always(e) && school.classes.some((c) => c.name === textOf(e, "Students") && isShiftRule(school, c, e))));
+    }
+    const table = ours.timetable;
+    if (table && Array.isArray(table.at)) {
+      const days = list(table.days), hours = list(table.periods), at = {}, known = {};
+      school.courses.forEach((course) => course.lessons.forEach((lesson) => { known[lesson.id] = true; }));
+      for (let n = 0; n + 1 < table.at.length; n += 2) {
+        const place = table.at[n + 1], day = days[Math.floor(place / hours.length)], hour = hours[place % hours.length];
+        if (has(known, table.at[n]) && school.days.indexOf(day) >= 0 && periods.indexOf(hour) >= 0) at[table.at[n]] = slot(day, hour);
+      }
+      school.timetable = { made: typeof table.made === "string" ? table.made : "", at };
     }
     const teachers = ours.teachers || {};
     school.teachers.forEach((teacher) => {
@@ -215,7 +243,10 @@ var Timetables = Timetables || {};
       .concat(slots.map((s) => slotElement("Not_Available_Time", s[0], s[1]))));
   }
 
-  function writeSchool(school) {
+  // options: rules: with the rules of rules.js, for the engine and for files people save; plain: nothing of our own at
+  // all. The copy in the browser's storage has no rules: they'd only be worked out again.
+  function writeSchool(school, options) {
+    const { rules, plain } = options || {}, added = rules ? T.rules.build(school) : { time: [], space: [] };
     const dayParts = school.dayParts || {}, periodParts = school.periodParts || {};
     const list = (tag, items) => make(tag, items);
     const time = [rule("ConstraintBasicCompulsoryTime", [])];
@@ -234,7 +265,8 @@ var Timetables = Timetables || {};
     }
 
     const top = [
-      make("Mode", "Official"), make("Institution_Name", school.name), make("Comments", (school.comments ? school.comments + "\n" : "") + MARK + JSON.stringify(ours(school))),
+      make("Mode", "Official"), make("Institution_Name", school.name), make("Comments", plain ? "" :
+        (school.comments ? school.comments + "\n" : "") + MARK + JSON.stringify(ours(school, rules))),
       list("Days_List", [make("Number_of_Days", school.days.length)]
         .concat(school.days.map((name) => make("Day", [make("Name", name)].concat(dayParts[name] || []))))),
       list("Hours_List", [make("Number_of_Hours", school.periods.length)]
@@ -253,8 +285,8 @@ var Timetables = Timetables || {};
     top.push(list("Activities_List", writeLessons(school)));
     top.push(take("Buildings_List"));
     top.push(take("Rooms_List"));
-    top.push(list("Time_Constraints_List", time.concat(school.kept.time)));
-    top.push(list("Space_Constraints_List", [rule("ConstraintBasicCompulsorySpace", [])].concat(school.kept.space)));
+    top.push(list("Time_Constraints_List", time.concat(school.kept.time, added.time)));
+    top.push(list("Space_Constraints_List", [rule("ConstraintBasicCompulsorySpace", [])].concat(school.kept.space, added.space)));
     Object.keys(other).forEach((tag) => top.push(other[tag]));
     return '<?xml version="1.0" encoding="UTF-8"?>\n\n' + write(make("fet", top, 'version="' + (school.version || VERSION) + '"'));
   }
@@ -286,9 +318,18 @@ var Timetables = Timetables || {};
     return elements.sort((a, b) => a.id - b.id).map((item) => item.e);
   }
 
-  function ours(school) {
+  function ours(school, rules) {
     const settings = { breaks: school.periods.filter((p) => has(school.breaks, p.name)).map((p) => p.name) };
     if (school.sameEveryDay) settings.same = true;
+    if (rules) settings.rules = true;
+    if (school.timetable) {
+      const days = school.days, hours = school.periods.map((p) => p.name), at = [];
+      Object.keys(school.timetable.at).forEach((id) => {
+        const place = school.timetable.at[id].split("\n"), day = days.indexOf(place[0]), hour = hours.indexOf(place[1]);
+        if (day >= 0 && hour >= 0) at.push(Number(id), day * hours.length + hour);
+      });
+      settings.timetable = { made: school.timetable.made, days, periods: hours, at };
+    }
     if (school.twoShifts) {
       settings.second = { periods: school.periods.filter((p) => p.shift).map((p) => p.name),
         classes: school.classes.filter((c) => c.shift).map((c) => c.name) };

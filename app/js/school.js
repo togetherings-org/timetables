@@ -15,6 +15,7 @@
 //   courses: [{ subject, classes: [names], teachers: [names], lessons: [{ id, length, group, rest }],
 //               extra: it can take one more period, added: it has one now (its last lesson),
 //               locked: sharing out again leaves its teacher alone }],
+//   timetable: null, or { made: the date, at: { lesson id: the slot it starts in } },
 //   kept: { time, space, activities: [elements], other: { tag: element } }: what this tool doesn't know, kept as it was
 // }
 // "rest" is the elements of a FET entry that this tool doesn't use. A course is one subject for one class, or for
@@ -36,7 +37,7 @@ var Timetables = Timetables || {};
       name: "", comments: "", version: "", days: WEEK.slice(0, 5),
       periods: ["1", "2", "3", "4", "5", "6", "7", "8"].map((name) => ({ name, shift: 0 })),
       twoShifts: false, sameEveryDay: false, breaks: { 4: true }, blocked: {},
-      subjects: [], teachers: [], classes: [], years: [], courses: [],
+      subjects: [], teachers: [], classes: [], years: [], courses: [], timetable: null,
       kept: { time: [], space: [], activities: [], other: {} },
     };
   }
@@ -314,6 +315,7 @@ var Timetables = Timetables || {};
 
   function dropLesson(school, course, lesson) {
     course.lessons = course.lessons.filter((other) => other !== lesson);
+    if (school.timetable) delete school.timetable.at[lesson.id]; // a new lesson may get the same id
     dropKept(school, "Activity_Id", [String(lesson.id)]);
   }
 
@@ -322,17 +324,31 @@ var Timetables = Timetables || {};
     school.courses = school.courses.filter((other) => other !== course);
   }
 
-  // Changes a course's own periods. It adds or takes away singles, and only shortens doubles when there are none left.
+  // Changes a course's own periods. It adds or takes away singles, and only shortens doubles when there are none left. The
+  // added period stays as it is: the last lesson.
   function setPeriods(school, course, periods) {
-    const added = course.added;
-    setAdded(school, course, false);
-    while (periodsOf(course) < periods) addLesson(school, course, 1);
-    while (periodsOf(course) > Math.max(1, periods)) {
-      const singles = course.lessons.filter((lesson) => lesson.length === 1);
-      if (singles.length) dropLesson(school, course, singles[singles.length - 1]);
-      else course.lessons[course.lessons.length - 1].length -= 1;
+    const own = () => (course.added ? course.lessons.slice(0, -1) : course.lessons);
+    while (ownPeriods(course) < periods) {
+      addLesson(school, course, 1);
+      if (course.added) course.lessons.splice(-2, 2, course.lessons[course.lessons.length - 1], course.lessons[course.lessons.length - 2]);
     }
-    setAdded(school, course, added);
+    while (ownPeriods(course) > Math.max(1, periods)) {
+      const list = own(), singles = list.filter((lesson) => lesson.length === 1);
+      if (singles.length) dropLesson(school, course, singles[singles.length - 1]);
+      else list[list.length - 1].length -= 1;
+    }
+  }
+
+  // Every double as single periods.
+  function splitDoubles(school) {
+    school.courses.forEach((course) => {
+      const own = ownPeriods(course), added = course.added;
+      if (!course.lessons.some((lesson) => lesson.length > 1)) return;
+      setAdded(school, course, false);
+      course.lessons.filter((lesson) => lesson.length > 1).forEach((lesson) => { lesson.length = 1; });
+      setPeriods(school, course, own);
+      setAdded(school, course, added);
+    });
   }
 
   // Gives a course its extra period, or takes it back.
@@ -435,7 +451,7 @@ var Timetables = Timetables || {};
     WEEK, slot, has, tidy, newSchool, isEmpty, countKept, setsUnder, inShift, weekLength, toggleSlot, addDay, removeDay,
     addPeriod, removePeriod, toggleBreak, setTwoShifts, addSubject, renameSubject, removeSubject, addTeacher,
     renameTeacher, removeTeacher, addClass, renameClass, removeClass, periodsOf, ownPeriods, addCourse, removeCourse, setPeriods,
-    setAdded, setExtra, settle,
+    setAdded, setExtra, settle, splitDoubles,
     coursesOf, periodsSet, fullness, courseFor, joinClasses, copyCourses, containers,
   };
 })(Timetables);

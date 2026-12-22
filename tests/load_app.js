@@ -5,7 +5,7 @@ const path = require("path");
 const vm = require("vm");
 
 const context = vm.createContext({ console });
-for (const name of ["xml", "school", "fet", "who"]) {
+for (const name of ["xml", "school", "fet", "who", "rules", "check", "solve"]) {
   const file = path.join(__dirname, "..", "app", "js", name + ".js");
   vm.runInContext(fs.readFileSync(file, "utf8"), context, { filename: file });
 }

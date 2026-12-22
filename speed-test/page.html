@@ -46,7 +46,7 @@ async function run(t,limit){
  t.bytes=t.bytes||await unzip(t.fet);
  const url=URL.createObjectURL(new Blob([engine.js],{type:'text/javascript'}));
  const s=performance.now(),tick=setInterval(()=>{const n=Math.round((performance.now()-s)/1000);t.el.textContent=n+' s…';keep(t.name+', after '+n+' s')},500);
- const m=await new Promise(done=>{worker=new Worker(url);abort=()=>done({ok:false,stopped:true});worker.onmessage=e=>done(e.data);worker.onerror=e=>done({ok:false,error:e.message||'the engine stopped'});worker.postMessage({module:engine.module,fet:t.bytes,options:['--timelimitseconds='+limit,...SEED]})});
+ const m=await new Promise(done=>{worker=new Worker(url);abort=()=>done({ok:false,stopped:true});worker.onmessage=e=>{if(!('placed' in e.data))done(e.data)};worker.onerror=e=>done({ok:false,error:e.message||'the engine stopped'});worker.postMessage({module:engine.module,fet:t.bytes,options:['--timelimitseconds='+limit,...SEED]})});
  clearInterval(tick);keep('');worker.terminate();worker=null;URL.revokeObjectURL(url);
  t.m=m;t.res=m.ok?(m.runMs/1000).toFixed(1)+' s':m.stopped?'Stopped':m.error?'Failed':/Time exceeded/.test(m.log)?'Not solved in time':'Not solved';t.el.textContent=t.res;
  if(m.ok)show(t);return m}

@@ -109,8 +109,46 @@ a.choice.empty { border: 2px dashed #9a4300; color: #9a4300; }
 .code { display: block; width: 220px; height: 220px; margin-left: auto; margin-right: auto; }
 .link { text-align: center; font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
 
+.found { margin: 0; padding-left: 20px; }
+.found li + li, .tip ul li + li { margin-top: 6px; }
+.tip ul { padding-left: 20px; margin-bottom: 0; }
+.listed { padding: 18px 16px 8px; border-bottom: 1px solid #d3dae4; }
+#progress > * + * { margin-top: 10px; }
+.days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-gap: 4px; }
+.days .choice { padding: 0; }
+.day-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.day-list li { display: flex; align-items: center; min-height: 52px; padding: 6px 0; border-bottom: 1px solid #d3dae4; }
+.day-list .number { flex: none; width: 36px; font-weight: 700; color: #17457a; font-size: 18px; }
+.day-list div { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.day-list strong { display: block; }
+.day-list div span { display: block; font-size: 14px; color: #4a5870; }
+.day-list .nothing { color: #4a5870; }
+.day-list .pause { min-height: 0; justify-content: center; padding: 2px 0; font-size: 13px; color: #4a5870; background: #eef3f9; }
+.sheet { display: none; padding: 16px; overflow-x: auto; }
+.sheet.shown { display: block; border-bottom: 1px solid #d3dae4; }
+.week { width: 100%; min-width: 520px; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.week caption { font-size: 18px; font-weight: 700; text-align: left; padding-bottom: 8px; }
+.week th, .week td { border: 1px solid #8593a8; padding: 4px; text-align: center; vertical-align: middle; overflow-wrap: anywhere; word-break: break-word; }
+.week tr > :first-child { width: 40px; }
+.week div { padding: 1px 0; }
+.week strong, .week span { display: block; line-height: 1.2; }
+.week span { font-size: 11px; color: #4a5870; }
+.week .nothing { color: #4a5870; font-size: 12px; }
+.week .two { background: #ffe9d1; }
+.week .pause td { padding: 1px; font-size: 11px; color: #4a5870; background: #eef3f9; }
+
 dialog { max-width: 340px; width: calc(100% - 32px); border: 0; border-radius: 8px; padding: 20px 16px 16px; color: #15233b; box-shadow: 0 8px 40px rgba(10, 25, 50, 0.4); }
 dialog::backdrop { background: rgba(10, 25, 50, 0.55); }
 dialog p + p, dialog .button { margin-top: 10px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+@media (min-width: 760px) { .sheet { display: block; } .one-day { display: none; } }
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  #page { max-width: none; border: 0 !important; }
+  .top, .part { display: none; }
+  .sheet, .sheet.shown { display: block; padding: 0 1px; border: 0; overflow: visible; page-break-after: always; break-after: page; }
+  .sheet:last-child { page-break-after: auto; break-after: auto; }
+  .week { min-width: 0; font-size: 15px; }
+  .week span { font-size: 12px; color: #000; }
+}
 @media (min-width: 600px) { #page { border: solid #d3dae4; border-width: 0 1px; } }

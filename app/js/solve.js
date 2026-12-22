@@ -21,6 +21,14 @@ var Timetables = Timetables || {};
       const over = T.who.tooBusy(school, load.teacher);
       if (over) add("make.busy", { name: [load.teacher.name], n: over }, "#/teacher/" + n);
     });
+    // A room that more lessons need than it has periods.
+    const rooms = {};
+    T.sentences.used(school).filter((rule) => rule.kind === "room" && rule.weight === 100).forEach((rule) => {
+      const name = S.tidy(rule.values.room);
+      rooms[name] = (rooms[name] || 0) + school.courses.filter((c) => c.subject === rule.values.subject).reduce((sum, c) => sum + S.periodsOf(c), 0);
+    });
+    const open = S.weekLength(school, 0) + (school.twoShifts ? S.weekLength(school, 1) : 0);
+    Object.keys(rooms).forEach((name) => { if (rooms[name] > open) add("make.room", { room: name, n: rooms[name], all: open }, "#/rules"); });
     if (school.sameEveryDay && !found.length) {
       school.courses.forEach((course) => {
         if (parts(school, course)) return;
@@ -68,7 +76,7 @@ var Timetables = Timetables || {};
 
   function oneDay(school) {
     const DAY = "Every day", { make } = T.xml, one = S.newSchool();
-    Object.assign(one, { name: school.name, days: [DAY], periods: school.periods, twoShifts: school.twoShifts, breaks: {},
+    Object.assign(one, { name: school.name, days: [DAY], periods: school.periods, twoShifts: school.twoShifts, breaks: school.breaks,
       subjects: school.subjects, years: school.years, classes: school.classes });
     one.kept.other = school.kept.other;
     one.kept.space = school.kept.space.filter((e) => !T.xml.first(e, "Activity_Id"));
@@ -100,6 +108,7 @@ var Timetables = Timetables || {};
       one.courses.push(Object.assign({}, course, { lessons, extra: false, added: false, locked: false }));
     });
     one.kept.time = limits;
+    one.rules = T.sentences.used(school);
     const finish = (at) => {
       const places = {}, next = {};
       Object.keys(at).map(Number).sort((a, b) => a - b).forEach((number) => {
@@ -112,7 +121,7 @@ var Timetables = Timetables || {};
       });
       return places;
     };
-    return { fet: T.fet.write(one, { plain: true }), lessons: id, finish };
+    return { fet: T.fet.write(one, { plain: true, rules: true }), lessons: id, finish };
   }
 
   // ---- For the engine

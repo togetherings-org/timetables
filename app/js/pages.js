@@ -36,6 +36,7 @@ var Timetables = Timetables || {};
     const problem = what();
     if (problem) return problem;
     S.settle(school);
+    T.sentences.applyDoubles(school);
     if (T.engine.running()) { interrupted = true; T.engine.stop(); } // it was working on the school as it was
     result = null;
     clearTimeout(timer);
@@ -54,7 +55,7 @@ var Timetables = Timetables || {};
     const notReady = school.classes.filter((item) => !S.fullness(school, item).ready).length;
     const row = (address, title, about, state) => h("li", null, h("a", { href: address, id: "to" + address.slice(2) },
       h("span", { class: "main" }, h("strong", null, title), h("span", { class: "note" }, about)),
-      h("span", { class: "state " + state }, t("start." + state))));
+      state === "none" ? null : h("span", { class: "state " + state }, t("start." + state))));
     const sharing = T.who.status(school);
     const both = (a, b) => (b ? t("list.join", { a, b }) : a);
     const kept = school.kept.time.length + school.kept.space.length;
@@ -73,6 +74,8 @@ var Timetables = Timetables || {};
           notReady ? t("count.classesCheck", { n: notReady }) : ""),
         !school.classes.length ? "todo" : notReady ? "check" : "done"),
         row("#/who", t("who.title"), school.courses.length ? whoCount() : t("who.about"), !sharing.started ? "todo" : sharing.ready ? "done" : "check"),
+        row("#/rules", t("rules.title"), school.rules.length ? t("rules.count", { n: school.rules.length }) : t("rules.about"),
+          school.rules.length ? "done" : "none"),
         row("#/timetable", t("table.title"), !school.timetable ? t("table.about") : madeOn(),
           !school.timetable ? "todo" : T.check.problems(school).length ? "check" : "done")),
       T.device.startPart(),
@@ -459,6 +462,138 @@ var Timetables = Timetables || {};
         h("button", { class: "button remove", type: "button", id: "nobody", onclick: pick("") }, t("who.clear"))) : null];
   }
 
+  // ---- Rules
+
+  let draft = null, editing = null, looking = "";
+
+  // What a blank shows: a name, or words for everyone, a number, or a side.
+  function blankWords(rule, blank) {
+    const value = rule.values[blank];
+    if (blank === "teacher" && !value) return t("rules.everyTeacher");
+    if (blank === "group" && !value) return t("rules.everyClass");
+    if (blank === "count") return t("rules.doubles", { n: Number(value) });
+    if (blank === "most") {
+      return t(rule.kind === "gaps" ? "rules.free" : rule.kind === "weekDays" || rule.kind === "lastPeriod" ? "count.days" : "count.periods", { n: Number(value) });
+    }
+    if (blank === "side" || blank === "end") return t("rules." + (value === "first" ? "firstOne" : value));
+    if (blank === "room" && !value) return t("rules.room");
+    return value;
+  }
+
+  // A rule's sentence in pieces: [{ words } or { blank, words }].
+  const pieces = (rule) => t("rule." + rule.kind).split(/(\{\w+\})/).filter(Boolean).map((part) => {
+    const blank = /^\{(\w+)\}$/.exec(part);
+    return blank ? { blank: blank[1], words: blankWords(rule, blank[1]) } : { words: part };
+  });
+  const ruleWords = (rule) => pieces(rule).map((piece) => piece.words).join("").replace(/\.$/, "");
+  const shown = (rule) => pieces(rule).map((piece) => (piece.blank ? h("strong", null, piece.words) : piece.words));
+  const strength = (weight) => t(weight === 95 ? "rules.high" : weight === 80 ? "rules.medium" : "rules.low");
+
+  function rulesPage() {
+    const list = (title, rules) => (rules.length ? [h("h2", { class: "listed" }, title), h("ul", { class: "rows" }, rules.map((rule) =>
+      h("li", null, h("a", { href: "#/rule/" + school.rules.indexOf(rule), id: "rule" + school.rules.indexOf(rule) },
+        h("span", { class: "main sentence" }, shown(rule), T.sentences.used(school).indexOf(rule) < 0 ? h("span", { class: "note" }, t("rules.notUsed")) : null),
+        rule.weight < 100 ? h("span", { class: "state" }, strength(rule.weight)) : null))))] : null);
+    const kept = school.kept.time.length + school.kept.space.length;
+    return [top(t("rules.title"), "#/"),
+      h("div", { class: "part" }, school.subjects.length && school.teachers.length && school.classes.length
+        ? h("a", { class: "button main", href: "#/find-rule", id: "add-rule" }, t("rules.add")) : h("p", null, t("rules.first"))),
+      list(t("rules.must"), school.rules.filter((rule) => rule.weight === 100)),
+      list(t("rules.wish"), school.rules.filter((rule) => rule.weight < 100)),
+      h("div", { class: "part" }, h("h2", null, t("rules.always")), h("ul", { class: "found" }, ["days", "break", "holes", "own"].map((name) =>
+        h("li", null, t("always." + name)))),
+      kept ? h("p", { class: "note" }, t("start.kept", { n: kept })) : null)];
+  }
+
+  // The sentences to choose from. Typing a name or a word finds the ones about it, with the name already in its blank.
+  function findRulePage() {
+    const found = h("ul", { class: "rows" });
+    const words = () => looking.toLowerCase().split(/\s+/).filter((word) => word.length > 1);
+    // Other pages hold some rules.
+    const places = [["away", "#/teachers"], ["off", "#/week"], ["join", "#/classes"], ["most", "#/teachers"], ["row", "#/teachers"], ["extra", "#/classes"]];
+    const fill = (rule) => {
+      const typed = looking.toLowerCase(), used = [];
+      let hits = 0;
+      if (typed.trim().length < 2) return hits;
+      Object.keys(rule.values).forEach((blank) => {
+        if (["subject", "second", "teacher", "group", "day"].indexOf(blank) < 0) return;
+        const parts = (name) => (blank === "teacher" ? [name].concat(name.split(" ").filter((part) => part.length > 3)) : [name]);
+        const match = T.sentences.options(school, rule.kind, blank).filter((name) => name && used.indexOf(name) < 0 &&
+          parts(name).some((part) => (" " + typed + " ").indexOf(" " + part.toLowerCase() + " ") >= 0)).sort((a, b) => b.length - a.length)[0];
+        if (match) { rule.values[blank] = match; used.push(match); hits += 1; }
+      });
+      return hits;
+    };
+    const show = () => {
+      const all = T.sentences.kinds(school).map((kind) => {
+        const rule = T.sentences.start(school, kind), hits = fill(rule);
+        const plain = (ruleWords(rule) + " " + t("find." + kind)).toLowerCase();
+        return { rule, score: hits * 3 + words().filter((word) => plain.indexOf(word) >= 0).length };
+      });
+      const others = places.map((place) => ({ place, score: words().filter((word) => word.length > 2 && t("place." + place[0] + "Find").indexOf(word) >= 0).length * 2 }));
+      const some = words().length ? all.concat(others).filter((item) => item.score > 0).sort((a, b) => b.score - a.score) : all;
+      found.textContent = "";
+      some.forEach((item, n) => found.appendChild(h("li", null, item.place
+        ? h("a", { href: item.place[1], id: "place-" + item.place[0] }, h("span", { class: "main" }, t("place." + item.place[0])))
+        : h("a", { href: "#/rule/new", id: "find" + n, onclick: () => { draft = item.rule; editing = null; } }, h("span", { class: "main sentence" }, shown(item.rule))))));
+      if (!some.length) found.appendChild(h("li", { class: "part" }, t("rules.nothing")));
+    };
+    show();
+    return [top(t("rules.add"), "#/rules"),
+      h("div", { class: "part" }, h("label", { for: "find" }, t("rules.find")),
+        h("input", { type: "text", id: "find", autocomplete: "off", maxlength: 100, value: looking, placeholder: t("rules.example"),
+          oninput: (event) => { looking = event.target.value; show(); } })), found];
+  }
+
+  function rulePage(which) {
+    if (which !== "new") {
+      const rule = school.rules[which];
+      if (!rule) return null;
+      if (editing !== rule) { editing = rule; draft = { kind: rule.kind, values: Object.assign({}, rule.values), weight: rule.weight }; }
+    }
+    if (!draft) return null;
+    const must = T.sentences.KINDS[draft.kind].must, back = which === "new" ? "#/find-rule" : "#/rules";
+    const field = (piece) => {
+      const { blank } = piece, label = t("blank." + blank), id = "blank-" + blank, options = T.sentences.options(school, draft.kind, blank);
+      const known = options ? null : T.sentences.rooms(school);
+      if (!options) {
+        return [h("input", { type: "text", id, class: "blank", "aria-label": label, autocomplete: "off", maxlength: 60, value: draft.values[blank], list: known.length ? "rooms" : null,
+          placeholder: t("rules.room"), onchange: (event) => { draft.values[blank] = S.tidy(event.target.value); } }),
+        known.length ? h("datalist", { id: "rooms" }, known.map((name) => h("option", { value: name }))) : null];
+      }
+      return h("select", { id, class: "blank", "aria-label": label, onchange: (event) => { draft.values[blank] = event.target.value; draw(); } },
+        options.map((value) => {
+          const words = blankWords({ kind: draft.kind, values: { [blank]: value } }, blank);
+          return h("option", { value, selected: draft.values[blank] === value }, words);
+        }));
+    };
+    const message = h("p", { class: "problem", role: "alert" });
+    const save = () => {
+      const problem = T.sentences.problem(school, draft), mine = draft;
+      if (problem) { message.textContent = t(problem); return; }
+      change(() => { if (editing) T.sentences.remove(school, editing); T.sentences.add(school, mine); });
+      looking = "";
+      go("#/rules");
+    };
+    const pick = (weight) => () => { draft.weight = weight; draw(); };
+    return [top(t(which === "new" ? "rules.add" : "rules.change"), back),
+      h("section", { class: "part" }, h("h2", null, t("rules.fill")), h("div", { class: "fill-in" }, pieces(draft).map((piece) =>
+        (piece.blank ? field(piece) : h("span", null, piece.words))))),
+      must ? null : h("section", { class: "part" }, h("h2", null, t("rules.strict")),
+        h("div", { class: "choices" }, choice("must", t("rules.must"), draft.weight === 100, pick(100)),
+          choice("wish", t("rules.wish"), draft.weight < 100, pick(draft.weight < 100 ? draft.weight : 80))),
+        draft.weight < 100 ? [h("p", null, t("rules.much")), h("div", { class: "choices" },
+          [50, 80, 95].map((weight) => choice("weight" + weight, strength(weight), draft.weight === weight, pick(weight))))] : null,
+        h("p", { class: "note" }, t(draft.weight < 100 ? "rules.wishNote" : "rules.mustNote"))),
+      h("div", { class: "part" }, message, h("button", { class: "button main", type: "button", id: "save-rule", onclick: save }, t("rules.save")),
+        which === "new" ? h("a", { class: "button", href: "#/find-rule" }, t("rules.other"))
+          : h("button", { class: "button remove", type: "button", id: "remove", onclick: () => {
+            const gone = editing;
+            change(() => T.sentences.remove(school, gone));
+            go("#/rules");
+          } }, t("rules.remove")))];
+  }
+
   // ---- The timetable
 
   // progress: while the engine runs; result: why the last run made nothing; previous: the timetable before this one.
@@ -474,6 +609,7 @@ var Timetables = Timetables || {};
   function sentence(item) {
     const values = Object.assign({}, item.values);
     if (Array.isArray(values.name)) values.name = names(values.name);
+    if (values.rule) values.rule = ruleWords(values.rule);
     if (values.sizes) values.sizes = values.sizes.join(" or ");
     return t(item.key, values);
   }
@@ -528,7 +664,7 @@ var Timetables = Timetables || {};
       result.trouble && result.trouble.length ? [h("p", null, t("make.trouble")), h("ul", null, result.trouble.map((course) =>
         h("li", null, t(course.teachers.length ? "make.lessonWith" : "make.lesson", { subject: course.subject, name: names(course.classes), teacher: names(course.teachers) }))))] : null,
       result.log ? h("p", { class: "note" }, result.log) : null,
-      few ? h("p", null, t("make.room")) : result.key === "make.failed" ? h("p", null, t("make.elsewhere")) : null);
+      few ? h("p", null, t("make.advice")) : result.key === "make.failed" ? h("p", null, t("make.elsewhere")) : null);
   }
 
   function timetablePage() {
@@ -574,9 +710,10 @@ var Timetables = Timetables || {};
   function inSlot(week, key, who, teacher) {
     return (week[key] || []).map((entry) => {
       const { course } = entry;
-      if (teacher) return { main: names(course.classes), about: course.subject };
+      if (teacher) return { main: names(course.classes), about: [course.subject, T.sentences.roomOf(school, course.subject)].filter(Boolean).join(", ") };
+      const room = T.sentences.roomOf(school, course.subject);
       const others = course.classes.filter((name) => name !== who.name), whole = others.length < course.classes.length;
-      return { main: course.subject, about: [names(course.teachers), others.length ? t(whole ? "class.with" : "class.only", { names: names(others) }) : ""].filter(Boolean).join(", ") };
+      return { main: course.subject, about: [names(course.teachers), others.length ? t(whole ? "class.with" : "class.only", { names: names(others) }) : "", room].filter(Boolean).join(", ") };
     });
   }
 
@@ -649,7 +786,7 @@ var Timetables = Timetables || {};
   const PAGES = { "": startPage, week: weekPage, subjects: subjectsPage, subject: subjectPage, teachers: teachersPage,
     teacher: teacherPage, classes: classesPage, class: classPage, join: joinPage, copy: copyPage,
     who: whoPage, whoclass: whoClassPage, pick: pickPage, share: sharePage,
-    timetable: timetablePage, "week-of": weekOfPage, print: printPage };
+    rules: rulesPage, "find-rule": findRulePage, rule: rulePage, timetable: timetablePage, "week-of": weekOfPage, print: printPage };
 
   function draw() {
     const parts = location.hash.replace(/^#\/?/, "").split("/"), page = document.getElementById("page");
@@ -690,7 +827,7 @@ var Timetables = Timetables || {};
     load();
     if (T.engine.crashed()) result = { key: "make.failed" };
     passOnTaps();
-    window.addEventListener("hashchange", () => { adding = false; joining = null; copying = []; others = false; draw(); });
+    window.addEventListener("hashchange", () => { adding = false; joining = null; copying = []; others = false; if (!/^#\/rule/.test(location.hash)) editing = null; draw(); });
     window.addEventListener("pagehide", () => { if (timer) store(); });
     document.addEventListener("visibilitychange", () => { if (document.hidden && timer) store(); });
     // Another tab changed the school: show that one, so neither writes over the other.

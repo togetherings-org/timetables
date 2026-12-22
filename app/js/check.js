@@ -95,7 +95,22 @@ var Timetables = Timetables || {};
       const parts = who.split("\n");
       add("check.clash", { who: parts[1], n: busy[who].length, day: parts[2], period: parts[3] });
     });
+    T.sentences.used(school).forEach((rule) => {
+      const n = rule.weight === 100 ? T.sentences.broken(school, rule) : 0;
+      if (n) add("check.rule", { rule, n });
+    });
+    school.teachers.filter((teacher) => teacher.row === "never").forEach((teacher) => {
+      const n = inRow(school, teacher);
+      if (n) add("check.row", { teacher: teacher.name, n });
+    });
     return found;
+  }
+
+  // How often a teacher has two lessons in a row with one class.
+  function inRow(school, teacher) {
+    const mine = lessons(school).filter((l) => l.day !== null && l.course.teachers.indexOf(teacher.name) >= 0);
+    return mine.filter((a) => mine.some((b) => b.day === a.day && b.period === a.period + a.lesson.length &&
+      b.course.classes.some((name) => a.course.classes.indexOf(name) >= 0))).length;
   }
 
   // Things that are allowed, but worth knowing: [{ key, values }]. Nothing about what can't be helped, like six lessons in
@@ -113,6 +128,10 @@ var Timetables = Timetables || {};
         const apart = list.some((l, n) => n > 0 && l.period !== list[n - 1].period + list[n - 1].lesson.length);
         if (apart) found.push({ key: "check.twice", values: { subject: list[0].course.subject, name: list[0].course.classes, day: list[0].day } });
       }
+    });
+    T.sentences.used(school).forEach((rule) => {
+      const n = rule.weight < 100 ? T.sentences.broken(school, rule) : 0;
+      if (n) found.unshift({ key: "check.wish", values: { rule, n } });
     });
     return found;
   }

@@ -9,6 +9,7 @@ website, from the box, or opened as a file.
 | `js/fet.js` | Reads and writes `.fet` files. |
 | `js/xml.js` | A small XML reader and writer. |
 | `js/who.js` | Who teaches what: sharing the courses between the teachers, and the extra periods. |
+| `js/sentences.js` | The rules people add: their blanks, what they mean for FET, and how often a timetable breaks them. |
 | `js/rules.js` | The rules this page adds for FET: different days, breaks, two periods in a row, and no holes. |
 | `js/check.js` | What each class and teacher has when, and what's wrong with a timetable. Without FET. |
 | `js/solve.js` | What to put right first, the file for the engine, and its answer. |
@@ -34,11 +35,22 @@ The only format is FET's own, for saving, opening, and the browser's storage.
   own timetable (a time for every lesson, none of them locked) opens with it.
 - **The rules in `js/rules.js`** are written in the files people save and send, so FET follows them too. Opening such a file
   takes them away again. The copy in the browser's storage leaves them out.
+- **People's own rules** are on our line as sentences, and in the file as FET's rules, taken away again in the same way.
+  **Doubles** are different: a double is one lesson of two periods, so the rule changes the school's lessons.
 - **The same timetable every day:** FET gets a school with one day, and `js/solve.js` puts its answer on every day.
 - **Joined classes** are one FET activity with several students sets. **Blocked periods** are FET's break times. With
   **two shifts**, the afternoon's periods follow the morning's, and each class is "not available" in the other shift.
 - **Classes** are FET's years, or a year's groups when the groups have most of the lessons (JSS 1, with JSS 1A and 1B).
 - Only FET's "Official" kind of file opens. The others work differently.
+
+## Adding a kind of rule
+
+1. Its blanks and what they start with: `KINDS` in `js/sentences.js`, and `options()` for a new kind of blank.
+2. What it means for FET: `build()`. How to see that it's broken: `broken()`.
+3. Its words: `rule.<kind>` (the sentence) and `find.<kind>` (other words people may type) in `lang/en.json`.
+4. The tests: `tests/with_rules.js`, and `tests/check_timetable.py` when it uses a FET rule that isn't there yet.
+
+FET allows "if possible" for almost any rule, but works badly with some: those have `must: true`.
 
 ## The website
 

@@ -5,8 +5,8 @@ timetables to review, change, print, and share. For people with no coding experi
 with or without the internet.
 
 **It's new, and still being tested.** You can enter the week, subjects, teachers, and classes, share the classes out
-between the teachers, and make, view, and print the timetable. [FET](https://lalescu.ro/liviu/fet/) can open the files it
-saves. Next come rules in plain words, and changing a timetable by hand. The plan is in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
+between the teachers, add rules, and make, view, and print the timetable. [FET](https://lalescu.ro/liviu/fet/) can open the files it
+saves. Next comes changing a timetable by hand. The plan is in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
 
 **Try it:** [faya.togetherings.org/timetables](https://faya.togetherings.org/timetables/). To install it, tap
 **Install it** on the start page, or **Add to Home screen** in the browser's menu. After that, it opens without the internet.

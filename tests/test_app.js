@@ -349,6 +349,9 @@ test("a file FET saved with its timetable opens with it", () => {
   school.courses.forEach((course) => { course.teachers = ["Mr Kamara"]; });
   const place = (locked) => school.courses.flatMap((course) => course.lessons).map((lesson, n) =>
     `<ConstraintActivityPreferredStartingTime><Weight_Percentage>100</Weight_Percentage><Activity_Id>${lesson.id}</Activity_Id><Day>${school.days[n % 5]}</Day><Hour>${1 + n % 8}</Hour><Permanently_Locked>${locked}</Permanently_Locked><Active>true</Active><Comments></Comments></ConstraintActivityPreferredStartingTime>`).join("");
+  const mixed = T.fet.read(T.fet.write(school).replace("</Time_Constraints_List>", place(false).replace(">false<", ">true<") + "</Time_Constraints_List>"));
+  assert.strictEqual(Object.keys(mixed.timetable.at).length, 11); // one was a rule, and stays one
+  assert.strictEqual(mixed.kept.time.length, 1);
   const open = (locked) => T.fet.read(T.fet.write(school).replace("</Time_Constraints_List>", place(locked) + "</Time_Constraints_List>"));
   assert.strictEqual(Object.keys(open(false).timetable.at).length, 11);
   assert.strictEqual(open(false).kept.time.length, 0);
@@ -364,6 +367,12 @@ test("what has to be put right before making a timetable", () => {
   school.days.slice(0, 4).forEach((day) => school.periods.forEach((p) => S.toggleSlot(school.teachers[0].away, day, p.name)));
   assert.deepStrictEqual(keys(), ["make.busy"]);
   school.teachers[0].away = {};
+  addRule(school, "room", { subject: "Maths", room: "Lab" }); // 4 classes with 9 or 10 each
+  school.courses.filter((c) => c.subject === "Maths").forEach((c) => S.setAdded(school, c, false));
+  assert.deepStrictEqual(keys(), []); // 36 of 39
+  school.courses.filter((c) => c.subject === "Maths").forEach((c) => S.setAdded(school, c, true));
+  assert.deepStrictEqual(keys(), ["make.room"]); // 40 of 39
+  school.rules = [];
   school.sameEveryDay = true;
   assert.deepStrictEqual(keys(), []); // 9 and 10 both divide
   S.setPeriods(school, school.courses[0], 5);
@@ -372,6 +381,91 @@ test("what has to be put right before making a timetable", () => {
   // 39 periods: 7 that are open for 5 days, and 1 for 4.
   assert.deepStrictEqual(plain([5, 9, 10, 6].map((n) => { S.setPeriods(school, school.courses[0], n); S.setAdded(school, school.courses[0], false); return T.solve.parts(school, school.courses[0]); })),
     [[5], [4, 5], [5, 5], null]);
+});
+
+const Q = T.sentences;
+function addRule(school, kind, values, weight) {
+  const rule = Q.start(school, kind);
+  Object.assign(rule.values, values);
+  rule.weight = weight || 100;
+  assert.strictEqual(Q.problem(school, rule), null);
+  Q.add(school, rule);
+  Q.applyDoubles(school);
+  return rule;
+}
+const doubles = (course) => course.lessons.filter((lesson) => lesson.length === 2).length;
+
+test("double periods follow the rules, and one class can differ", () => {
+  const school = staffed(26), of = (name) => S.courseFor(school, name, "Maths");
+  W.shareOut(school, true);
+  const all = addRule(school, "doubles", { subject: "Maths", count: "2" });
+  addRule(school, "noDouble", { subject: "Maths", group: "2B" });
+  assert.deepStrictEqual(plain(["1A", "1B", "2B"].map((name) => doubles(of(name)))), [2, 2, 0]);
+  school.classes.forEach((item) => assert.strictEqual(S.ownPeriods(of(item.name)), 9)); // the same periods as before
+  S.setPeriods(school, of("1A"), 3);
+  Q.applyDoubles(school);
+  assert.strictEqual(doubles(of("1A")), 1); // as many as fit
+  assert.strictEqual(S.ownPeriods(of("1A")), 3);
+  Q.remove(school, all);
+  assert.strictEqual(doubles(of("1B")), 0);
+  assert.strictEqual(S.ownPeriods(of("1B")), 9);
+});
+
+test("rules come back from a file, change names, and go with what they're about", () => {
+  const school = staffed(26);
+  W.shareOut(school, true);
+  addRule(school, "follow", { teacher: "Teacher 1", subject: "English", second: "Science" }, 80);
+  addRule(school, "room", { subject: "Science", room: "Lab & store" });
+  addRule(school, "fixed", { subject: "French", day: "Friday", period: "7", group: "2A" });
+  addRule(school, "ends", { subject: "Maths", end: "last" }, 95);
+  addRule(school, "ends", { subject: "Maths", end: "last" }, 95); // the same rule twice is one rule
+  assert.strictEqual(school.rules.length, 4);
+  const file = T.fet.write(school, { rules: true }), back = T.fet.read(file);
+  assert.deepStrictEqual(plain(back.rules), plain(school.rules));
+  assert.strictEqual(back.kept.time.length + back.kept.space.length, 0);
+  assert.strictEqual(T.fet.write(back, { rules: true }), file);
+  assert.deepStrictEqual(plain(Q.rooms(back)), ["Lab & store"]);
+  S.renameSubject(school, school.subjects[2], "Basic science");
+  S.renameTeacher(school, school.teachers[1], "Ms Sesay");
+  assert.deepStrictEqual(plain(school.rules[0].values), { teacher: "Ms Sesay", subject: "English", second: "Basic science" });
+  assert.strictEqual(S.countKept(school, "Subject", ["Basic science"]), 2);
+  S.removeSubject(school, school.subjects[2]);
+  S.removePeriod(school, 0); // period 8: no rule is about it
+  S.removePeriod(school, 0); // period 7
+  assert.deepStrictEqual(plain(school.rules.map((rule) => rule.kind)), ["ends"]);
+});
+
+test("the checker says when a timetable breaks a rule", () => {
+  const school = staffed(26);
+  school.courses.forEach((course, n) => { S.setPeriods(school, course, 1); course.teachers = ["Teacher " + n % 8]; });
+  const [maths, english] = school.courses, at = {};
+  school.timetable = { made: "", at };
+  school.courses.forEach((course, n) => { at[course.lessons[0].id] = S.slot(school.days[n % 5], String(1 + (n % 7))); });
+  const broken = (kind, values, places) => {
+    school.rules = [];
+    const was = Object.assign({}, at);
+    Object.assign(at, places);
+    const n = Q.broken(school, addRule(school, kind, values));
+    Object.assign(at, was);
+    return n;
+  };
+  const m = maths.lessons[0].id, e = english.lessons[0].id;
+  assert.strictEqual(broken("ends", { subject: "Maths", end: "first", group: "1A" }, { [m]: S.slot("Monday", "1") }), 1);
+  assert.strictEqual(broken("ends", { subject: "Maths", end: "last", group: "1A" }, { [m]: S.slot("Friday", "7") }), 1); // 8 is off
+  assert.strictEqual(broken("ends", { subject: "Maths", end: "last", group: "1A" }, { [m]: S.slot("Monday", "7") }), 0);
+  assert.strictEqual(broken("breakSide", { subject: "Maths", side: "before", group: "1A" }, { [m]: S.slot("Monday", "5") }), 1);
+  assert.strictEqual(broken("breakSide", { subject: "Maths", side: "before", group: "1A" }, { [m]: S.slot("Monday", "4") }), 0);
+  assert.strictEqual(broken("fixed", { subject: "Maths", day: "Monday", period: "3", group: "1A" }, { [m]: S.slot("Monday", "4") }), 1);
+  maths.teachers = english.teachers = ["Teacher 0"];
+  const two = (a, b) => ({ [m]: S.slot("Monday", a), [e]: S.slot("Monday", b) });
+  assert.strictEqual(broken("follow", { subject: "Maths", second: "English" }, two("1", "3")), 1);
+  assert.strictEqual(broken("follow", { subject: "Maths", second: "English" }, two("3", "2")), 0);
+  assert.strictEqual(broken("inRow", { teacher: "Teacher 0", most: "1" }, two("6", "7")), 1);
+  assert.strictEqual(broken("perDay", { teacher: "Teacher 0", most: "1" }, two("1", "7")), 1);
+  assert.strictEqual(broken("weekDays", { teacher: "Teacher 0", most: "1" }, two("1", "7")), 1); // and a third lesson
+  assert.strictEqual(broken("gaps", { teacher: "Teacher 0", most: "4" }, two("1", "7")), 1);
+  assert.strictEqual(broken("gaps", { teacher: "Teacher 0", most: "5" }, two("1", "7")), 0);
+  assert.strictEqual(broken("room", { subject: "Maths", room: "Lab" }, {}), 0);
 });
 
 test("files that can't be opened say why", () => {
@@ -385,10 +479,10 @@ test("files that can't be opened say why", () => {
 test("the page's code works in browsers from 2019, and every word exists", () => {
   const app = path.join(__dirname, "..", "app"), read = (name) => fs.readFileSync(path.join(app, name), "utf8");
   const words = JSON.parse(read("lang/en.json")), used = new Set();
-  for (const name of ["xml", "school", "fet", "who", "rules", "check", "solve", "ui", "engine", "device", "pages"]) {
+  for (const name of ["xml", "school", "fet", "who", "sentences", "rules", "check", "solve", "ui", "engine", "device", "pages"]) {
     const code = read(`js/${name}.js`);
     assert.doesNotMatch(code, /\?\.[a-zA-Z_([]|\?\?|\.replaceAll\(|\.flat\(|\.flatMap\(|\.at\(|Object\.fromEntries|\|\|=/, name);
-    for (const found of code.matchAll(/"((?:app|save|start|open|count|list|week|grid|subjects?|teachers?|class|classes|join|copy|name|ask|who|device|share|table|make|check|print)\.[a-zA-Z]+)"/g)) used.add(found[1]);
+    for (const found of code.matchAll(/"((?:app|save|start|open|count|list|week|grid|subjects?|teachers?|class|classes|join|copy|name|ask|who|device|share|table|make|check|print|rules)\.[a-zA-Z]+)"/g)) used.add(found[1]);
   }
   assert.doesNotMatch(read("style.css"), /[;{\s]gap:|aspect-ratio:|inset:/);
   assert.deepStrictEqual([...used].filter((key) => !(key in words)), []);

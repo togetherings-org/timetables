@@ -1,5 +1,6 @@
-# Timetables
+# Faya Timetables
 
+**Built on [FET](https://lalescu.ro/liviu/fet/).**
 A tool for making school timetables: enter the teachers, subjects, classes, and rules in plain words, and it suggests
 timetables to review, change, print, and share. For people with no coding experience, on phones as well as computers,
 with or without the internet.

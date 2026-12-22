@@ -359,8 +359,7 @@ with sync_playwright() as playwright:
     page.goto(address)
     sees("Test school")
     page.set_input_files("#file", WORK / "fet.fet")
-    if page.query_selector("dialog"):
-        page.tap("dialog .remove")
+    page.tap("dialog .remove")
     sees("20 classes")
     page.tap("#totimetable")
     page.tap("#make")

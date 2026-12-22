@@ -18,7 +18,8 @@ FET does for the same file and random seed.
 
 Join `built/fet-cl.js` and `worker.js` into one worker script, unpack `fet-cl.wasm.gz` (`DecompressionStream`), and send
 the worker both the engine (`await WebAssembly.compile(...)`) and a `.fet` file. `speed-test/page.html` is an example. Use
-a new worker for every run, and `terminate()` it to stop, but compile the engine only once per page.
+a new worker for every run, and `terminate()` it to stop, but compile the engine only once per page. `app/js/engine.js` does
+this for the page.
 
 **Memory:** the engine itself uses 34 MB (more for a very large school), but the browser needs much more while it loads
 the engine and optimizes it in the background. That closed the page on a phone when the engine was first built. In

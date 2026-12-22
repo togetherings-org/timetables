@@ -289,6 +289,91 @@ test("a file that says nothing about what teachers can teach: it's what they tea
   assert.strictEqual(W.status(back).none.length, 0);
 });
 
+// Puts every lesson of a school in the first place that's free for its class and teacher.
+function anywhere(school) {
+  const at = {}, busy = new Set();
+  school.timetable = { made: "2026-12-22", at };
+  school.courses.forEach((course) => course.lessons.forEach((lesson) => {
+    for (const day of school.days) {
+      for (const period of school.periods) {
+        const key = S.slot(day, period.name), who = course.classes.concat(course.teachers).map((name) => name + key);
+        if (S.has(school.blocked, key) || who.some((w) => busy.has(w))) continue;
+        who.forEach((w) => busy.add(w));
+        at[lesson.id] = key;
+        return;
+      }
+    }
+  }));
+}
+
+test("the checker finds what's wrong with a timetable, and nothing else", () => {
+  const school = staffed(26);
+  school.courses.forEach((course, n) => { S.setPeriods(school, course, 2); course.teachers = ["Teacher " + n % 8]; });
+  anywhere(school);
+  assert.deepStrictEqual(plain(T.check.problems(school)), []);
+  const keys = () => plain(T.check.problems(school).map((p) => p.key)).sort();
+  const [first, second] = school.courses, at = school.timetable.at, was = at[first.lessons[0].id];
+  at[first.lessons[0].id] = at[second.lessons[0].id]; // the same class
+  assert.ok(keys().length > 0 && keys().every((key) => key === "check.clash"));
+  at[first.lessons[0].id] = S.slot("Friday", "8"); // blocked
+  assert.deepStrictEqual(keys(), ["check.blocked"]);
+  at[first.lessons[0].id] = was;
+  S.toggleSlot(school.teachers[0].away, ...was.split("\n"));
+  assert.ok(keys().includes("check.away"));
+  school.teachers[0].away = {};
+  S.addTeacher(school, "New");
+  S.setPeriods(school, first, 3); // a new lesson has no place, and never an old lesson's
+  assert.deepStrictEqual(plain(T.check.problems(school)), [{ key: "check.missing", values: { n: 1, subject: "Maths", name: ["1A"] } }]);
+  S.setPeriods(school, first, 2);
+  first.lessons[1].length = 2;
+  at[first.lessons[1].id] = S.slot("Monday", "8");
+  assert.ok(keys().includes("check.end"));
+});
+
+test("a timetable and the everyday rules come back from a file, and never pile up", () => {
+  const school = staffed(26);
+  school.teachers.forEach((teacher, n) => { teacher.row = ["wanted", "never", "either"][n % 3]; });
+  W.shareOut(school, true);
+  anywhere(school);
+  school.courses[3].lessons[0].length = 2;
+  const file = T.fet.write(school, { rules: true }), back = T.fet.read(file);
+  for (const name of ["MinDaysBetweenActivities", "MinGapsBetweenActivities", "ActivitiesPreferredStartingTimes"]) assert.match(file, new RegExp("<Constraint" + name + ">"));
+  assert.strictEqual(back.kept.time.length, 0);
+  assert.strictEqual(T.fet.write(back, { rules: true }), file);
+  assert.deepStrictEqual(plain(back.timetable), plain(school.timetable));
+  assert.doesNotMatch(T.fet.write(school), /MinDaysBetweenActivities/); // the browser's copy stays small
+});
+
+test("a file FET saved with its timetable opens with it", () => {
+  const school = sample();
+  school.courses.forEach((course) => { course.teachers = ["Mr Kamara"]; });
+  const place = (locked) => school.courses.flatMap((course) => course.lessons).map((lesson, n) =>
+    `<ConstraintActivityPreferredStartingTime><Weight_Percentage>100</Weight_Percentage><Activity_Id>${lesson.id}</Activity_Id><Day>${school.days[n % 5]}</Day><Hour>${1 + n % 8}</Hour><Permanently_Locked>${locked}</Permanently_Locked><Active>true</Active><Comments></Comments></ConstraintActivityPreferredStartingTime>`).join("");
+  const open = (locked) => T.fet.read(T.fet.write(school).replace("</Time_Constraints_List>", place(locked) + "</Time_Constraints_List>"));
+  assert.strictEqual(Object.keys(open(false).timetable.at).length, 11);
+  assert.strictEqual(open(false).kept.time.length, 0);
+  assert.strictEqual(open(true).timetable, null); // locked times are rules
+  assert.strictEqual(open(true).kept.time.length, 11);
+});
+
+test("what has to be put right before making a timetable", () => {
+  const school = staffed(26), keys = () => plain(T.solve.before(school).map((p) => p.key));
+  assert.deepStrictEqual(keys(), ["make.noTeacher"]);
+  W.shareOut(school, true);
+  assert.deepStrictEqual(keys(), []);
+  school.days.slice(0, 4).forEach((day) => school.periods.forEach((p) => S.toggleSlot(school.teachers[0].away, day, p.name)));
+  assert.deepStrictEqual(keys(), ["make.busy"]);
+  school.teachers[0].away = {};
+  school.sameEveryDay = true;
+  assert.deepStrictEqual(keys(), []); // 9 and 10 both divide
+  S.setPeriods(school, school.courses[0], 5);
+  S.setAdded(school, school.courses[0], true); // 6 don't
+  assert.deepStrictEqual(keys(), ["make.uneven"]);
+  // 39 periods: 7 that are open for 5 days, and 1 for 4.
+  assert.deepStrictEqual(plain([5, 9, 10, 6].map((n) => { S.setPeriods(school, school.courses[0], n); S.setAdded(school, school.courses[0], false); return T.solve.parts(school, school.courses[0]); })),
+    [[5], [4, 5], [5, 5], null]);
+});
+
 test("files that can't be opened say why", () => {
   const why = (text) => { try { T.fet.read(text); } catch (error) { return error.key; } return "opened"; };
   assert.strictEqual(why("hello"), "open.broken");
@@ -300,10 +385,10 @@ test("files that can't be opened say why", () => {
 test("the page's code works in browsers from 2019, and every word exists", () => {
   const app = path.join(__dirname, "..", "app"), read = (name) => fs.readFileSync(path.join(app, name), "utf8");
   const words = JSON.parse(read("lang/en.json")), used = new Set();
-  for (const name of ["xml", "school", "fet", "who", "ui", "device", "pages"]) {
+  for (const name of ["xml", "school", "fet", "who", "rules", "check", "solve", "ui", "engine", "device", "pages"]) {
     const code = read(`js/${name}.js`);
     assert.doesNotMatch(code, /\?\.[a-zA-Z_([]|\?\?|\.replaceAll\(|\.flat\(|\.flatMap\(|\.at\(|Object\.fromEntries|\|\|=/, name);
-    for (const found of code.matchAll(/"((?:app|save|start|open|count|list|week|grid|subjects?|teachers?|class|classes|join|copy|name|ask|who|device|share)\.[a-zA-Z]+)"/g)) used.add(found[1]);
+    for (const found of code.matchAll(/"((?:app|save|start|open|count|list|week|grid|subjects?|teachers?|class|classes|join|copy|name|ask|who|device|share|table|make|check|print)\.[a-zA-Z]+)"/g)) used.add(found[1]);
   }
   assert.doesNotMatch(read("style.css"), /[;{\s]gap:|aspect-ratio:|inset:/);
   assert.deepStrictEqual([...used].filter((key) => !(key in words)), []);

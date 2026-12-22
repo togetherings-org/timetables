@@ -36,6 +36,8 @@ var Timetables = Timetables || {};
     const problem = what();
     if (problem) return problem;
     S.settle(school);
+    if (T.engine.running()) { interrupted = true; T.engine.stop(); } // it was working on the school as it was
+    result = null;
     clearTimeout(timer);
     timer = setTimeout(store, 400);
     draw();
@@ -70,7 +72,9 @@ var Timetables = Timetables || {};
         row("#/classes", t("start.classes"), both(t("count.classes", { n: school.classes.length }),
           notReady ? t("count.classesCheck", { n: notReady }) : ""),
         !school.classes.length ? "todo" : notReady ? "check" : "done"),
-        row("#/who", t("who.title"), school.courses.length ? whoCount() : t("who.about"), !sharing.started ? "todo" : sharing.ready ? "done" : "check")),
+        row("#/who", t("who.title"), school.courses.length ? whoCount() : t("who.about"), !sharing.started ? "todo" : sharing.ready ? "done" : "check"),
+        row("#/timetable", t("table.title"), !school.timetable ? t("table.about") : madeOn(),
+          !school.timetable ? "todo" : T.check.problems(school).length ? "check" : "done")),
       T.device.startPart(),
       h("div", { class: "part" }, h("p", { class: "note" }, t("start.next")),
         kept ? h("p", { class: "note" }, t("start.kept", { n: kept })) : null),
@@ -81,7 +85,7 @@ var Timetables = Timetables || {};
         h("button", { class: "button", type: "button", id: "save", onclick: saveFile }, t("start.saveFile")),
         h("p", { class: "note" }, t("start.saveNote")),
         !empty && T.device.canSend() ? [h("button", { class: "button", type: "button", id: "send", onclick: () =>
-          T.device.send(fileName(), T.fet.write(school)).then((sent) => { if (!sent) ask(t("share.failed")); }) }, t("share.school")),
+          T.device.send(fileName(), T.fet.write(school, { rules: true })).then((sent) => { if (!sent) ask(t("share.failed")); }) }, t("share.school")),
         h("p", { class: "note" }, t("share.schoolNote"))] : null,
         h("button", { class: "button", type: "button", id: "open", onclick: () => document.getElementById("file").click() }, t("start.openFile")),
         h("input", { type: "file", id: "file", class: "hidden", tabindex: -1, "aria-hidden": "true", onchange: openFile }),
@@ -93,7 +97,7 @@ var Timetables = Timetables || {};
   const fileName = () => (school.name || t("start.fileName")).replace(/[\\/:*?"<>|]+/g, " ").trim() || t("start.fileName");
 
   function saveFile() {
-    const url = URL.createObjectURL(new Blob([T.fet.write(school)], { type: "application/octet-stream" }));
+    const url = URL.createObjectURL(new Blob([T.fet.write(school, { rules: true })], { type: "application/octet-stream" }));
     const link = h("a", { href: url, download: fileName() + ".fet" });
     document.body.appendChild(link);
     link.click();
@@ -112,7 +116,7 @@ var Timetables = Timetables || {};
         ask(t(error.key || "open.broken"));
         return;
       }
-      const use = () => change(() => { school = opened; });
+      const use = () => { previous = null; change(() => { school = opened; }); };
       if (S.isEmpty(school)) use();
       else ask(t("start.openQuestion"), t("ask.replace")).then((yes) => { if (yes) use(); });
     };
@@ -120,7 +124,7 @@ var Timetables = Timetables || {};
   }
 
   function startAgain() {
-    ask(t("start.newQuestion"), t("ask.remove")).then((yes) => { if (yes) change(() => { school = S.newSchool(); }); });
+    ask(t("start.newQuestion"), t("ask.remove")).then((yes) => { if (yes) { previous = null; change(() => { school = S.newSchool(); }); } });
   }
 
   // ---- The week
@@ -455,6 +459,176 @@ var Timetables = Timetables || {};
         h("button", { class: "button remove", type: "button", id: "nobody", onclick: pick("") }, t("who.clear"))) : null];
   }
 
+  // ---- The timetable
+
+  // progress: while the engine runs; result: why the last run made nothing; previous: the timetable before this one.
+  let progress = null, result = null, previous = null, interrupted = false, dayShown = "";
+
+  function madeOn() {
+    const parts = school.timetable.made.split("-").map(Number);
+    if (parts.length < 3) return t("table.fromFile");
+    return t("table.made", { date: new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) });
+  }
+
+  // A problem or a note as a sentence. Lists of classes and teachers become words.
+  function sentence(item) {
+    const values = Object.assign({}, item.values);
+    if (Array.isArray(values.name)) values.name = names(values.name);
+    if (values.sizes) values.sizes = values.sizes.join(" or ");
+    return t(item.key, values);
+  }
+
+  async function makeTimetable() {
+    if (T.engine.running()) return;
+    clearTimeout(timer); // the school is safe before the hard work starts
+    store();
+    const mine = school, job = T.solve.prepare(school), began = Date.now();
+    result = null;
+    interrupted = false;
+    progress = { placed: 0, lessons: job.lessons, seconds: 0 };
+    const show = () => {
+      if (!progress) return;
+      progress.seconds = Math.round((Date.now() - began) / 1000);
+      const part = document.getElementById("progress");
+      if (part) part.parentNode.replaceChild(progressPart(), part);
+    };
+    const clock = setInterval(show, 1000);
+    draw();
+    const reply = await T.engine.run(job.fet, (placed) => { if (progress) progress.placed = placed; });
+    clearInterval(clock);
+    progress = null;
+    if (reply.ok && school === mine && !interrupted) {
+      const before = school.timetable;
+      change(() => T.solve.use(school, job.finish(T.solve.places(reply.activities))));
+      previous = before;
+    } else if (interrupted) {
+      result = { key: "make.changed" };
+    } else if (!reply.stopped) {
+      const known = {};
+      if (!school.sameEveryDay) school.courses.forEach((course) => course.lessons.forEach((lesson) => { known[lesson.id] = course; }));
+      const trouble = (reply.trouble || []).map((id) => known[id]).filter((course, n, list) => course && list.indexOf(course) === n);
+      result = { key: reply.key || (reply.error ? "make.failed" : "make." + reply.reason), trouble: trouble.slice(0, 3), log: reply.reason === "refused" ? reply.log : "" };
+    }
+    draw();
+  }
+
+  function progressPart() {
+    const { placed, lessons, seconds } = progress, share = Math.min(100, 100 * placed / Math.max(1, lessons));
+    return h("div", { id: "progress" }, h("strong", { role: "status" }, t(placed ? "make.placed" : "make.starting", { n: placed, all: lessons })),
+      h("div", { class: "track", "aria-hidden": "true" }, h("i", { style: "width: " + share + "%" })),
+      h("p", { class: "note" }, t("make.seconds", { n: seconds })));
+  }
+
+  const makeButton = (words, main) => h("button", { class: main ? "button main" : "button", type: "button", id: "make", onclick: makeTimetable }, words);
+
+  function resultPart() {
+    if (!result) return null;
+    const few = result.key === "make.time" || result.key === "make.impossible";
+    return h("div", { class: "part tip", role: "status" }, h("strong", null, t(result.key, { n: T.engine.minutes })),
+      result.trouble && result.trouble.length ? [h("p", null, t("make.trouble")), h("ul", null, result.trouble.map((course) =>
+        h("li", null, t(course.teachers.length ? "make.lessonWith" : "make.lesson", { subject: course.subject, name: names(course.classes), teacher: names(course.teachers) }))))] : null,
+      result.log ? h("p", { class: "note" }, result.log) : null,
+      few ? h("p", null, t("make.room")) : result.key === "make.failed" ? h("p", null, t("make.elsewhere")) : null);
+  }
+
+  function timetablePage() {
+    const head = [top(t("table.title"), "#/")], table = school.timetable;
+    if (progress) {
+      return head.concat(h("div", { class: "part" }, progressPart(), h("p", null, t("make.keepOpen")),
+        h("button", { class: "button", type: "button", id: "stop", onclick: () => T.engine.stop() }, t("make.stop"))));
+    }
+    const first = T.solve.before(school), waiting = T.who.status(school).waiting;
+    const problems = table ? T.check.problems(school) : [], notes = table ? T.check.notes(school) : [];
+    const listed = (items, words) => h("ul", { class: "found" }, items.slice(0, 8).map((item) => h("li", null, sentence(item))),
+      items.length > 8 ? h("li", null, t(words, { n: items.length - 8 })) : null);
+    const fix = first.length ? [h("div", { class: "part tip" }, h("strong", null, t("make.first"))),
+      h("ul", { class: "rows" }, first.slice(0, 8).map((item, n) => h("li", null, h("a", { href: item.page, id: "fix" + n },
+        h("span", { class: "main" }, sentence(item)), h("span", { class: "state check" }, t("start.check"))))))] : null;
+    if (!table) {
+      return head.concat(resultPart(), fix, first.length ? null : h("div", { class: "part" }, h("p", { class: "note" }, t("make.note")),
+        waiting ? h("p", { class: "note" }, t("make.waiting", { n: waiting })) : null, makeButton(t(result ? "make.again" : "make.make"), true)));
+    }
+    return head.concat(
+      h("div", { class: "fill" }, h("strong", null, madeOn()),
+        h("p", { class: "problem" + (problems.length ? "" : " good"), role: "status" }, t(problems.length ? "table.wrong" : "table.good"))),
+      resultPart(),
+      problems.length ? h("div", { class: "part tip" }, listed(problems, "table.more")) : null,
+      fix,
+      h("div", { class: "part" },
+        h("a", { class: "button", href: "#/print/classes" }, t("print.classes")), h("a", { class: "button", href: "#/print/teachers" }, t("print.teachers")),
+        first.length ? null : makeButton(t(problems.length ? "make.again" : "make.different"), problems.length > 0),
+        previous ? h("button", { class: "button", type: "button", id: "previous", onclick: () => {
+          const now = school.timetable, back = previous;
+          change(() => { school.timetable = back; });
+          previous = now;
+          draw();
+        } }, t("make.previous")) : null),
+      h("h2", { class: "listed" }, t("start.classes")),
+      h("ul", { class: "rows" }, school.classes.map((item, n) => listRow("#/week-of/class/" + n, item.name))),
+      h("h2", { class: "listed" }, t("start.teachers")),
+      h("ul", { class: "rows" }, school.teachers.map((teacher, n) => listRow("#/week-of/teacher/" + n, teacher.name))),
+      notes.length ? h("section", { class: "part" }, h("h2", null, t("table.notes")), listed(notes, "table.more")) : null);
+  }
+
+  // One period of one day, in words: [{ main, about }].
+  function inSlot(week, key, who, teacher) {
+    return (week[key] || []).map((entry) => {
+      const { course } = entry;
+      if (teacher) return { main: names(course.classes), about: course.subject };
+      const others = course.classes.filter((name) => name !== who.name), whole = others.length < course.classes.length;
+      return { main: course.subject, about: [names(course.teachers), others.length ? t(whole ? "class.with" : "class.only", { names: names(others) }) : ""].filter(Boolean).join(", ") };
+    });
+  }
+
+  // Why nothing is there.
+  const nothing = (key, who, teacher) => (S.has(school.blocked, key) ? t("grid.off") : teacher && S.has(who.away, key) ? t("grid.away") : t(teacher ? "table.free" : "table.none"));
+
+  // The periods to show: the class's shift, or for a teacher, the shifts they have lessons in.
+  function periodsFor(who, teacher, week) {
+    if (!teacher) return S.inShift(school, who.shift);
+    const busy = school.periods.filter((p) => school.days.some((day) => S.has(week, S.slot(day, p.name)))).map((p) => p.shift);
+    return school.periods.filter((p) => busy.indexOf(p.shift) >= 0 || (!busy.length && !p.shift));
+  }
+
+  function weekTable(who, teacher) {
+    const week = teacher ? T.check.teacherWeek(school, who) : T.check.classWeek(school, who), periods = periodsFor(who, teacher, week);
+    return h("table", { class: "week" }, h("caption", null, who.name),
+      h("thead", null, h("tr", null, h("td"), school.days.map((day) => h("th", { scope: "col" }, day)))),
+      h("tbody", null, periods.map((period, n) => [h("tr", null, h("th", { scope: "row" }, period.name), school.days.map((day) => {
+        const key = S.slot(day, period.name), there = inSlot(week, key, who, teacher);
+        return h("td", { class: there.length > 1 ? "two" : there.length ? "" : "nothing" }, there.length
+          ? there.map((entry) => h("div", null, h("strong", null, entry.main), h("span", null, entry.about))) : nothing(key, who, teacher));
+      })), S.has(school.breaks, period.name) && n < periods.length - 1 ? h("tr", { class: "pause" }, h("td", { colspan: school.days.length + 1 }, t("grid.break"))) : null])));
+  }
+
+  function weekOfPage(kind, n) {
+    const teacher = kind === "teacher", who = (teacher ? school.teachers : school.classes)[Number(n)];
+    if (!who || !school.timetable) return null;
+    const week = teacher ? T.check.teacherWeek(school, who) : T.check.classWeek(school, who), periods = periodsFor(who, teacher, week);
+    const today = S.WEEK[(new Date().getDay() + 6) % 7];
+    const day = school.days.indexOf(dayShown) >= 0 ? dayShown : school.days.indexOf(today) >= 0 ? today : school.days[0];
+    return [top(who.name, "#/timetable"),
+      h("div", { class: "part one-day" }, h("div", { class: "days" }, school.days.map((name) =>
+        choice("day-" + name, name.length > 4 ? name.slice(0, 3) : name, name === day, () => { dayShown = name; draw(); }, name))),
+      h("ol", { class: "day-list" }, periods.map((period, n) => {
+        const key = S.slot(day, period.name), there = inSlot(week, key, who, teacher);
+        return [h("li", { class: there.length ? "" : "nothing" }, h("span", { class: "number" }, period.name.length < 4 ? period.name : String(n + 1)),
+          h("div", null, there.length ? there.map((entry) => [h("strong", null, entry.main), h("span", null, entry.about)]) : nothing(key, who, teacher))),
+        S.has(school.breaks, period.name) && n < periods.length - 1 ? h("li", { class: "pause" }, t("grid.break")) : null];
+      }))),
+      h("div", { class: "sheet" }, weekTable(who, teacher)),
+      h("div", { class: "part" }, h("button", { class: "button", type: "button", id: "print", onclick: () => window.print() }, t("print.print")))];
+  }
+
+  function printPage(kind) {
+    const teacher = kind === "teachers";
+    if (!school.timetable) return null;
+    return [top(t(teacher ? "print.teachers" : "print.classes"), "#/timetable"),
+      h("div", { class: "part" }, h("p", { class: "note" }, t("print.note")),
+        h("button", { class: "button main", type: "button", id: "print", onclick: () => window.print() }, t("print.print"))),
+      (teacher ? school.teachers : school.classes).map((who) => h("div", { class: "sheet shown" }, weekTable(who, teacher)))];
+  }
+
   // ---- Sharing this page
 
   function sharePage() {
@@ -474,11 +648,12 @@ var Timetables = Timetables || {};
 
   const PAGES = { "": startPage, week: weekPage, subjects: subjectsPage, subject: subjectPage, teachers: teachersPage,
     teacher: teacherPage, classes: classesPage, class: classPage, join: joinPage, copy: copyPage,
-    who: whoPage, whoclass: whoClassPage, pick: pickPage, share: sharePage };
+    who: whoPage, whoclass: whoClassPage, pick: pickPage, share: sharePage,
+    timetable: timetablePage, "week-of": weekOfPage, print: printPage };
 
   function draw() {
     const parts = location.hash.replace(/^#\/?/, "").split("/"), page = document.getElementById("page");
-    const content = S.has(PAGES, parts[0]) ? PAGES[parts[0]](Number(parts[1]), Number(parts[2])) : null;
+    const content = S.has(PAGES, parts[0]) ? PAGES[parts[0]](isNaN(parts[1]) ? parts[1] : Number(parts[1]), Number(parts[2])) : null;
     if (!content) { location.replace("#/"); return; }
     // The same page drawn again keeps its focus and its place; a new one starts at the top.
     const again = drawn === location.hash, focus = again && document.activeElement ? document.activeElement.id : "";
@@ -513,6 +688,7 @@ var Timetables = Timetables || {};
 
   T.start = () => {
     load();
+    if (T.engine.crashed()) result = { key: "make.failed" };
     passOnTaps();
     window.addEventListener("hashchange", () => { adding = false; joining = null; copying = []; others = false; draw(); });
     window.addEventListener("pagehide", () => { if (timer) store(); });

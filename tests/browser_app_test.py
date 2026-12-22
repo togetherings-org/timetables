@@ -30,13 +30,13 @@ with sync_playwright() as playwright:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
 
-    def check(name):
+    def check(name, width=320):
         """Nothing is wider than the phone, controls are big enough to tap, and everything has a name."""
         wide = page.evaluate("document.documentElement.scrollWidth")
-        assert wide <= 320, f"{name} is {wide} pixels wide"
+        assert wide <= width, f"{name} is {wide} pixels wide"
         small = page.evaluate("""[...document.querySelectorAll('button, a, input:not([type=file])')].filter((e) => {
             const box = e.getBoundingClientRect();
-            return !e.closest('p') && (box.height < 43.5 || box.width < 32);
+            return !e.closest('p') && e.offsetParent && (box.height < 43.5 || box.width < 32);
         }).map((e) => e.outerHTML.slice(0, 120))""")
         assert not small, f"too small on {name}: {small}"
         unnamed = page.evaluate("""[...document.querySelectorAll('button, a, input:not([type=file])')].filter((e) =>
@@ -57,9 +57,9 @@ with sync_playwright() as playwright:
     def text():
         return page.inner_text("#page")
 
-    def sees(*words):
+    def sees(*words, timeout=5000):
         for word in words:
-            page.wait_for_function("(word) => document.getElementById('page').innerText.includes(word)", arg=word, timeout=5000)
+            page.wait_for_function("(word) => document.getElementById('page').innerText.includes(word)", arg=word, timeout=timeout)
 
     def go(address):
         page.goto(page.url.split("#")[0] + address)
@@ -249,6 +249,60 @@ with sync_playwright() as playwright:
     go("#/class/1")
     sees("38 of 40 periods set")
 
+    # The timetable, made by the engine inside the file.
+    go("#/teacher/0")
+    for period in range(1, 9):
+        page.tap(f"[aria-label='Monday, period {period}']")
+    for period in range(1, 9):
+        page.tap(f"[aria-label='Tuesday, period {period}']")
+    go("#/who")
+    page.tap("#again")
+    page.tap("#yes")
+    page.wait_for_selector("#again:not([disabled])")
+    go("#/timetable")
+    page.wait_for_selector("#make")
+    check("table-first")
+    go("#/teacher/0")
+    for period in range(1, 9):
+        page.tap(f"[aria-label='Wednesday, period {period}']")
+    go("#/timetable")
+    sees("Put these right first", "more than they are at school")
+    check("table-fix")
+    page.tap("#fix0")
+    for period in range(1, 9):
+        page.tap(f"[aria-label^='Wednesday, period {period}']")
+    go("#/timetable")
+    page.tap("#make")
+    sees("Every lesson has a place", timeout=60000)
+    check("table")
+    page.tap("#make")
+    page.wait_for_selector("#previous", timeout=60000)
+    page.tap("#previous")
+    page.tap("text=JSS 1A")
+    page.tap("[aria-label=Monday]")
+    assert page.inner_text(".day-list").count("Maths") + page.inner_text(".day-list").count("English") == 8
+    check("week-of-class")
+    page.set_viewport_size({"width": 900, "height": 700})
+    check("week-of-class-wide", 900)
+    page.set_viewport_size({"width": 320, "height": 640})
+    go("#/week-of/teacher/0")
+    page.tap("[aria-label=Monday]")
+    assert page.inner_text(".day-list").count("Away") == 8
+    go("#/print/classes")
+    assert page.locator("table.week").count() == 2
+    check("print")
+    if PICTURES:
+        page.pdf(path=PICTURES / "print.pdf", prefer_css_page_size=True)
+    # When the school changes, the page says what no longer fits.
+    go("#/class/0")
+    page.tap("[aria-label='Maths: one fewer']")
+    page.tap("[aria-label='Maths: one more']")
+    go("#/timetable")
+    sees("It no longer fits the school", "Maths in JSS 1A: 1 period has no place.")
+    check("table-wrong")
+    page.tap("#make")
+    sees("Every lesson has a place", timeout=60000)
+
     # Sharing: the link and its QR code (test_site.py reads the code).
     go("#/share")
     check("share")
@@ -304,6 +358,14 @@ with sync_playwright() as playwright:
     page = context.new_page()  # opened again with the server off, like a phone away from the internet
     page.goto(address)
     sees("Test school")
+    page.set_input_files("#file", WORK / "fet.fet")
+    if page.query_selector("dialog"):
+        page.tap("dialog .remove")
+    sees("20 classes")
+    page.tap("#totimetable")
+    page.tap("#make")
+    sees("Every lesson has a place", timeout=120000)
+    go("#/")
     index = site / "index.html"
     worker = site / "sw.js"
     index.write_text(index.read_text(encoding="utf-8").replace("<title>", "<title>New "), encoding="utf-8")
@@ -314,7 +376,7 @@ with sync_playwright() as playwright:
     page.tap("#update")
     page.wait_for_function("document.documentElement.outerHTML.includes('<title>') && navigator.serviceWorker.controller")
     page.wait_for_function("() => !document.getElementById('update')")
-    sees("Test school")
+    sees("Invented school")
     assert page.evaluate("caches.keys()") == [worker.read_text(encoding="utf-8").split('NAME = "')[1].split('"')[0]]
     browser.close()
 print("The page works")

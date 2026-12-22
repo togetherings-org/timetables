@@ -44,6 +44,13 @@ var Timetables = Timetables || {};
     });
   }
 
+  // The periods a teacher has beyond the ones they're at school, whatever their own most is.
+  function tooBusy(school, teacher) {
+    const shiftOf = shifts(school), here = atSchool(school, teacher), load = [0, 0];
+    school.courses.forEach((course) => { if (course.teachers.indexOf(teacher.name) >= 0) load[shiftOf(course)] += S.periodsOf(course); });
+    return Math.max(0, load[0] - here[0], load[1] - here[1]);
+  }
+
   const canTeach = (school, subject) => school.teachers.filter((teacher) => teacher.subjects.indexOf(subject) >= 0);
 
   // What still needs doing. waiting: periods with neither a course nor an extra.
@@ -224,5 +231,5 @@ var Timetables = Timetables || {};
     course.locked = !!name;
   }
 
-  T.who = { loads, status, stillEmpty, shareOut, suggest, choose, canTeach };
+  T.who = { loads, tooBusy, status, stillEmpty, shareOut, suggest, choose, canTeach };
 })(Timetables);

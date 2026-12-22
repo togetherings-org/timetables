@@ -7,7 +7,7 @@ with or without the internet.
 
 **It can't make timetables yet.** You can enter the week, subjects, teachers, and classes, share the classes out between
 the teachers, and save it all as a file that [FET](https://lalescu.ro/liviu/fet/) can open. Next come the rules, and
-making the timetables. The plan is in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
+making the timetables. The plan is in [issue #8](https://github.com/togetherings-org/timetables/issues/8).
 
 **Try it:** [faya.togetherings.org/timetables](https://faya.togetherings.org/timetables/). To install it, tap
 **Install it** on the start page, or **Add to Home screen** in the browser's menu. After that, it opens without the internet.

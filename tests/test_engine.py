@@ -65,8 +65,8 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(activities, "")
 
 
-def function_sizes(wasm):
-    """The size in bytes of every function in a WebAssembly file."""
+def functions(wasm):
+    """The size in bytes of every function in a WebAssembly file, and the number of inputs of every function type."""
     def number(at):  # an unsigned LEB128 number, and where the next thing starts
         value = shift = 0
         while True:
@@ -77,29 +77,41 @@ def function_sizes(wasm):
             if byte < 0x80:
                 return value, at
 
-    at = 8
+    sizes, inputs, at = [], [], 8
     while at < len(wasm):
         section = wasm[at]
         length, at = number(at + 1)
-        if section == 10:  # code
+        if section in (1, 10):  # types, and code
             count, start = number(at)
-            sizes = []
             for _ in range(count):
-                size, start = number(start)
-                sizes.append(size)
-                start += size
-            return sizes
+                if section == 1:
+                    given, start = number(start + 1)
+                    inputs.append(given)
+                    returned, start = number(start + given)
+                    start += returned
+                else:
+                    size, start = number(start)
+                    sizes.append(size)
+                    start += size
+            assert start == at + length, "couldn't read the WebAssembly file"
         at += length
-    raise ValueError("no code in the file")
+    return sizes, inputs
 
 
 class MemoryTest(unittest.TestCase):
-    def test_no_giant_functions(self):
-        """Browsers optimize one function at a time, and a giant one takes more memory than a phone has: with one of
-        2.8 MB, Chrome needed about 2 GB and closed the page on a phone. See engine/build.sh."""
+    """Browsers optimize one function at a time, and a giant one takes more memory than a phone has: with one of 2.8 MB,
+    Chrome needed about 2 GB and closed the page on a phone. engine/build.sh splits FET's largest function."""
+
+    def setUp(self):
         built = Path(os.environ.get("ENGINE_BUILT") or ROOT / "engine/built")
-        largest = max(function_sizes(gzip.decompress((built / "fet-cl.wasm.gz").read_bytes())))
-        self.assertLess(largest, 600_000)
+        self.sizes, self.inputs = functions(gzip.decompress((built / "fet-cl.wasm.gz").read_bytes()))
+
+    def test_no_giant_functions(self):
+        self.assertLess(max(self.sizes), 350_000)
+
+    def test_inputs_are_well_under_the_browsers_limit(self):
+        """Browsers refuse a function with more than 1,000 inputs, which splitting FET's largest function can make."""
+        self.assertLess(max(self.inputs), 500)
 
 
 class CheckerTest(unittest.TestCase):

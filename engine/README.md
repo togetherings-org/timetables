@@ -10,7 +10,7 @@ FET does for the same file and random seed.
 | `compat/QSemaphore` | An empty stand-in for a Qt class that a build without threads doesn't have. `fet-cl` never uses it: only desktop FET solves in a separate thread. |
 | `compat/entry.cpp` | `fetRun(options)`, which starts `fet-cl` from JavaScript. |
 | `build.sh` | Builds everything. |
-| `built/` | The finished engine: `fet-cl.js`, and `fet-cl.wasm.gz` (about 2 MB; 13 MB unpacked). |
+| `built/` | The finished engine: `fet-cl.js`, and `fet-cl.wasm.gz` (about 1.5 MB; 7 MB unpacked). |
 | `worker.js` | Runs the engine in the background of a page. Its first lines say what to send it and what comes back. |
 | `licenses/` | The licences of what's built into the engine besides FET. |
 
@@ -20,25 +20,29 @@ Join `built/fet-cl.js` and `worker.js` into one worker script, unpack `fet-cl.wa
 the worker both the engine (`await WebAssembly.compile(...)`) and a `.fet` file. `speed-test/page.html` is an example. Use
 a new worker for every run, and `terminate()` it to stop, but compile the engine only once per page.
 
-**Memory:** the engine itself uses 67 MB, but the browser uses much more while it optimizes the engine in the background.
-Making the three timetables in the speed test, Chrome 158's page process on a computer peaked at about 420 MB. Two things
-keep it down (it was about 2,000 MB): `build.sh` stops small functions being joined into giant ones, and pages compile the
-engine once. Measure the whole browser, not only the engine, after changing either.
+**Memory:** the engine itself uses 34 MB (more for a very large school), but the browser needs much more while it loads
+the engine and optimizes it in the background. That closed the page on a phone when the engine was first built. In
+Chromium 138, the last version for Android 8 and 9, making the speed test's three timetables:
 
-It doesn't use threads, so it needs no special headers from the web server, and it works from a file or a plain
-`http://` address.
+| Build | The page's peak | Least memory the whole browser could run in |
+|---|---|---|
+| The first one | about 1,560 MB | more than 1,000 MB |
+| Now | 155 to 185 MB | about 240 MB |
+
+What keeps it down: `build.sh` splits FET's largest function (its comments say how) and makes everything but the solver
+small, and pages compile the engine once. After changing any of these, measure the whole browser, not only the engine:
+`tests/browser_speed_test.py` prints the page's peak and fails if it's too high.
 
 ## Building it
 
 On Ubuntu 24.04:
 
 ```
-sudo apt-get install emscripten qt6-base-dev ninja-build nodejs npm git
+sudo apt-get install emscripten llvm-15 qt6-base-dev ninja-build nodejs npm git
 engine/build.sh
 ```
 
-It takes about 20 minutes, 1.5 GB of disk space, and more than 6 GB of memory (FET's `generate.cpp` is one very large
-file: with less memory, add swap). `-Os` instead of `-O2` needs less memory, but solving took up to 3.5 times as long.
+It takes about 10 minutes and 1.5 GB of disk space.
 
 GitHub builds the engine again, and compares its timetables with desktop FET's, whenever something in this folder
 changes. Commit the new `built/` files with the change.

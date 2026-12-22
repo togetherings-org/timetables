@@ -17,7 +17,7 @@ in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/
 
 ## Try the speed test
 
-1. Run `python speed-test/build.py`. It makes `speed-test/timetable-speed-test.html`, one file of about 3 MB. It's also
+1. Run `python speed-test/build.py`. It makes `speed-test/timetable-speed-test.html`, one file of about 2 MB. It's also
    in the **Artifacts** of each run of the checks, on the Actions tab.
 2. Send the file to a phone, and open it in a browser. It doesn't need the internet.
 3. Tap **Start the test**, and keep the screen on until it finishes.

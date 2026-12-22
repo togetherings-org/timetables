@@ -1,6 +1,6 @@
-# Checks the engine and the speed test page on every pull request and every change to main. When anything in engine/
+# Checks the page, the engine, and the speed test on every pull request and every change to main. When anything in engine/
 # changes, it also builds the engine again and compares its timetables with desktop FET's (about 15 minutes).
-# The speed test page is in the run's Artifacts (Actions tab > the run > timetable-speed-test).
+# The page and the speed test are in the run's Artifacts (Actions tab > the run > timetables).
 name: Build
 
 on:
@@ -43,21 +43,25 @@ jobs:
           else
             echo "engine=false" | tee -a "$GITHUB_OUTPUT"
           fi
-      - name: Test the engine
+      - name: Test the page's code
+        run: node --test tests/test_app.js
+      - name: Test the engine, and the page's files with it
         run: python -m unittest discover -s tests -v
-      - name: Build the speed test page
-        run: python speed-test/build.py
-      - name: Try the page in a browser
+      - name: Build the page and the speed test
+        run: python app/build.py && python speed-test/build.py
+      - name: Try both in a browser
         run: |
           pip install playwright
           python -m playwright install --with-deps chromium
-          python tests/browser_speed_test.py speed-test.png
+          python tests/browser_app_test.py screenshots
+          python tests/browser_speed_test.py screenshots/speed-test.png
       - uses: actions/upload-artifact@v7
         with:
-          name: timetable-speed-test
+          name: timetables
           path: |
+            app/timetables.html
             speed-test/timetable-speed-test.html
-            speed-test.png
+            screenshots
 
   engine:
     name: Engine

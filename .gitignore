@@ -2,3 +2,6 @@ engine/.work/
 speed-test/timetable-speed-test.html
 __pycache__/
 *.png
+app/timetables.html
+screenshots/
+_site/

@@ -4,11 +4,12 @@ A tool for making school timetables: enter the teachers, subjects, classes, and 
 timetables to review, change, print, and share. For people with no coding experience, on phones as well as computers,
 with or without the internet.
 
-**It can't make timetables yet.** You can enter the week, subjects, teachers, and classes, and save them as a file that
-[FET](https://lalescu.ro/liviu/fet/) can open. Next come the rules, sharing the classes between teachers, and making the
-timetables. The plan is in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
+**It can't make timetables yet.** You can enter the week, subjects, teachers, and classes, share the classes out between
+the teachers, and save it all as a file that [FET](https://lalescu.ro/liviu/fet/) can open. Next come the rules, and
+making the timetables. The plan is in [togetherings-org/plans#53](https://github.com/togetherings-org/plans/issues/53).
 
-**Try it:** [faya.togetherings.org/timetables](https://faya.togetherings.org/timetables/)
+**Try it:** [faya.togetherings.org/timetables](https://faya.togetherings.org/timetables/). To install it, tap
+**Install it** on the start page, or **Add to Home screen** in the browser's menu. After that, it opens without the internet.
 
 ## What's here
 
@@ -21,7 +22,7 @@ timetables. The plan is in [togetherings-org/plans#53](https://github.com/togeth
 
 ## Get the page as a file
 
-Run `python app/build.py`. It makes `app/timetables.html`, one file of about 80 KB that works without the internet: copy it
+Run `python app/build.py`. It makes `app/timetables.html`, one file of about 120 KB that works without the internet: copy it
 to a phone or computer, and open it in a browser.
 
 ## Try the speed test
@@ -35,7 +36,7 @@ It can also time a `.fet` file of your own, which stays on your device.
 
 ## Tests
 
-With Python 3.9 or later, and Node.js:
+With Python 3.9 or later (`pip install segno` for the QR code's test), and Node.js:
 
 ```
 node --test tests/test_app.js

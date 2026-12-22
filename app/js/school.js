@@ -12,11 +12,13 @@
 //                away: { slot: true }, rest }],
 //   classes: [{ name, shift, within: the year it's part of, or null }],
 //   years: FET's own tree of years, groups, and subgroups,
-//   courses: [{ subject, classes: [names], teachers: [names], extra, lessons: [{ id, length, rest }] }],
+//   courses: [{ subject, classes: [names], teachers: [names], lessons: [{ id, length, group, rest }],
+//               extra: it can take one more period, added: it has one now (its last lesson),
+//               locked: sharing out again leaves its teacher alone }],
 //   kept: { time, space, activities: [elements], other: { tag: element } }: what this tool doesn't know, kept as it was
 // }
 // "rest" is the elements of a FET entry that this tool doesn't use. A course is one subject for one class, or for
-// several classes together. A slot is a day and a period: slot("Monday", "1").
+// several classes together. Its own periods (ownPeriods) don't count the added one. A slot is a day and a period: slot("Monday", "1").
 var Timetables = Timetables || {};
 
 (function (T) {
@@ -228,7 +230,11 @@ var Timetables = Timetables || {};
 
   function removeTeacher(school, teacher) {
     school.teachers = school.teachers.filter((other) => other !== teacher);
-    school.courses.forEach((c) => { c.teachers = c.teachers.filter((name) => name !== teacher.name); });
+    school.courses.forEach((c) => {
+      if (c.teachers.indexOf(teacher.name) < 0) return;
+      c.teachers = c.teachers.filter((name) => name !== teacher.name);
+      if (!c.teachers.length) c.locked = false;
+    });
     dropKept(school, "Teacher", [teacher.name]);
   }
 
@@ -283,6 +289,7 @@ var Timetables = Timetables || {};
   // ---- What each class learns
 
   const periodsOf = (course) => course.lessons.reduce((sum, lesson) => sum + lesson.length, 0);
+  const ownPeriods = (course) => periodsOf(course) - (course.added ? 1 : 0);
 
   function nextId(school) {
     let most = 0;
@@ -299,7 +306,7 @@ var Timetables = Timetables || {};
   }
 
   function addCourse(school, subject, classes, periods) {
-    const course = { subject, classes: classes.slice(), teachers: [], extra: false, lessons: [] };
+    const course = { subject, classes: classes.slice(), teachers: [], extra: false, added: false, locked: false, lessons: [] };
     school.courses.push(course);
     setPeriods(school, course, periods);
     return course;
@@ -315,14 +322,40 @@ var Timetables = Timetables || {};
     school.courses = school.courses.filter((other) => other !== course);
   }
 
-  // Adds or takes away single periods, and only shortens doubles when there are no singles left.
+  // Changes a course's own periods. It adds or takes away singles, and only shortens doubles when there are none left.
   function setPeriods(school, course, periods) {
+    const added = course.added;
+    setAdded(school, course, false);
     while (periodsOf(course) < periods) addLesson(school, course, 1);
     while (periodsOf(course) > Math.max(1, periods)) {
       const singles = course.lessons.filter((lesson) => lesson.length === 1);
       if (singles.length) dropLesson(school, course, singles[singles.length - 1]);
       else course.lessons[course.lessons.length - 1].length -= 1;
     }
+    setAdded(school, course, added);
+  }
+
+  // Gives a course its extra period, or takes it back.
+  function setAdded(school, course, added) {
+    if (added === course.added) return;
+    if (added) addLesson(school, course, 1);
+    else dropLesson(school, course, course.lessons[course.lessons.length - 1]);
+    course.added = added;
+  }
+
+  function setExtra(school, course, extra) {
+    course.extra = extra;
+    if (!extra) setAdded(school, course, false);
+  }
+
+  // After any change: takes back extra periods that no longer fit in a class's week.
+  function settle(school) {
+    school.classes.forEach((item) => {
+      const added = coursesOf(school, item).filter((course) => course.added);
+      if (!added.length) return;
+      let room = weekLength(school, item.shift) - periodsSet(school, item);
+      added.forEach((course) => { if (room > 0) room -= 1; else setAdded(school, course, false); });
+    });
   }
 
   // The sets of students each set is part of, itself included: { "group 1": { "JSS 1A": true, ... } }.
@@ -345,7 +378,7 @@ var Timetables = Timetables || {};
     return school.courses.filter((course) => course.classes.some((name) => names.indexOf(name) >= 0));
   }
 
-  // The periods a class's courses take. When a class divides into groups, the groups are busy at the same time, so
+  // The periods a class's courses take, without the added ones. When a class divides into groups, the groups are busy at the same time, so
   // it's the fullest one's.
   function periodsSet(school, item) {
     const map = containers(school), under = setsUnder(school, item.name);
@@ -353,7 +386,7 @@ var Timetables = Timetables || {};
     return leaves.reduce((most, leaf) => {
       const above = map[leaf] || {};
       const sum = school.courses.reduce((total, course) =>
-        total + (course.classes.some((name) => name === leaf || above[name]) ? periodsOf(course) : 0), 0);
+        total + (course.classes.some((name) => name === leaf || above[name]) ? ownPeriods(course) : 0), 0);
       return Math.max(most, sum);
     }, 0);
   }
@@ -382,7 +415,7 @@ var Timetables = Timetables || {};
     const leaving = course.classes.filter((name) => names.indexOf(name) < 0);
     course.classes = names.slice();
     leaving.forEach((name) => {
-      const own = addCourse(school, course.subject, [name], periodsOf(course));
+      const own = addCourse(school, course.subject, [name], ownPeriods(course));
       own.extra = course.extra;
     });
   }
@@ -393,7 +426,7 @@ var Timetables = Timetables || {};
       .forEach((course) => removeCourse(school, course));
     school.courses.filter((c) => c.classes.length === 1 && c.classes[0] === from.name).forEach((course) => {
       if (courseFor(school, to.name, course.subject)) return;
-      const copy = addCourse(school, course.subject, [to.name], periodsOf(course));
+      const copy = addCourse(school, course.subject, [to.name], ownPeriods(course));
       copy.extra = course.extra;
     });
   }
@@ -401,7 +434,8 @@ var Timetables = Timetables || {};
   T.school = {
     WEEK, slot, has, tidy, newSchool, isEmpty, countKept, setsUnder, inShift, weekLength, toggleSlot, addDay, removeDay,
     addPeriod, removePeriod, toggleBreak, setTwoShifts, addSubject, renameSubject, removeSubject, addTeacher,
-    renameTeacher, removeTeacher, addClass, renameClass, removeClass, periodsOf, addCourse, removeCourse, setPeriods,
+    renameTeacher, removeTeacher, addClass, renameClass, removeClass, periodsOf, ownPeriods, addCourse, removeCourse, setPeriods,
+    setAdded, setExtra, settle,
     coursesOf, periodsSet, fullness, courseFor, joinClasses, copyCourses, containers,
   };
 })(Timetables);

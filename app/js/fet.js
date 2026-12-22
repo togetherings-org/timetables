@@ -74,6 +74,12 @@ var Timetables = Timetables || {};
       try { ours = JSON.parse(comments.slice(mark + MARK.length)); } catch (error) { /* changed by hand: do without it */ }
       if (ours && typeof ours === "object") readOurs(school, ours);
     }
+    // Most FET files don't say what each teacher can teach. Then it's what they teach now.
+    if (!school.teachers.some((teacher) => teacher.subjects.length)) {
+      school.teachers.forEach((teacher) => school.courses.forEach((course) => {
+        if (course.teachers.indexOf(teacher.name) >= 0 && teacher.subjects.indexOf(course.subject) < 0) teacher.subjects.push(course.subject);
+      }));
+    }
     return school;
   }
 
@@ -85,7 +91,7 @@ var Timetables = Timetables || {};
       const teachers = all(e, "Teacher").map((t) => t.text);
       const key = JSON.stringify([subject, classes, teachers]);
       if (!has(courses, key)) {
-        courses[key] = { subject, classes, teachers, extra: false, lessons: [] };
+        courses[key] = { subject, classes, teachers, extra: false, added: false, locked: false, lessons: [] };
         school.courses.push(courses[key]);
       }
       courses[key].lessons.push({
@@ -141,7 +147,7 @@ var Timetables = Timetables || {};
   }
 
   // ours = { same: true, breaks: [periods], second: { periods: [], classes: [] },
-  //          teachers: { name: [most (0: no limit), fewest, row] }, extra: [the first lesson of each course] }
+  //          teachers: { name: [most (0: no limit), fewest, row] }, and by each course's first lesson, extra: [], added: [], locked: [] }
   function readOurs(school, ours) {
     const list = (value) => (Array.isArray(value) ? value : []);
     const periods = school.periods.map((p) => p.name);
@@ -166,8 +172,14 @@ var Timetables = Timetables || {};
       teacher.fewest = whole(settings[1]);
       teacher.row = ROWS.indexOf(settings[2]) >= 0 ? settings[2] : "either";
     });
-    const extra = list(ours.extra);
-    school.courses.forEach((course) => { course.extra = course.lessons.some((lesson) => extra.indexOf(lesson.id) >= 0); });
+    ["extra", "added", "locked"].forEach((mark) => {
+      const ids = list(ours[mark]);
+      school.courses.forEach((course) => { course[mark] = course.lessons.some((lesson) => ids.indexOf(lesson.id) >= 0); });
+    });
+    school.courses.forEach((course) => {
+      const last = course.lessons[course.lessons.length - 1];
+      if (course.lessons.length < 2 || last.length !== 1) course.added = false; // changed in FET since
+    });
   }
 
   const otherShift = (school, item) => {
@@ -285,7 +297,9 @@ var Timetables = Timetables || {};
     school.teachers.forEach((t) => {
       if (t.most || t.fewest || t.row !== "either") settings.teachers[t.name] = [t.most || 0, t.fewest, t.row];
     });
-    settings.extra = school.courses.filter((c) => c.extra && c.lessons.length).map((c) => c.lessons[0].id);
+    ["extra", "added", "locked"].forEach((mark) => {
+      settings[mark] = school.courses.filter((c) => c[mark] && c.lessons.length).map((c) => c.lessons[0].id);
+    });
     return settings;
   }
 

@@ -40,13 +40,13 @@ var Timetables = Timetables || {};
     return list.slice(0, -1).join(", ") + ", and " + list[list.length - 1];
   }
 
-  // A question with one way to go on, or only a message when there's no "yes".
-  function ask(message, yes, more) {
+  // A question with one way to go on, or only a message when there's no "yes". safe: going on removes nothing.
+  function ask(message, yes, more, safe) {
     return new Promise((answer) => {
       const close = (value) => { if (box.open) box.close(); box.remove(); answer(value); };
       const box = h("dialog", { oncancel: (event) => { event.preventDefault(); close(false); } },
         h("p", null, message), more ? h("p", null, more) : null,
-        yes ? h("button", { class: "button remove", type: "button", onclick: () => close(true) }, yes) : null,
+        yes ? h("button", { class: safe ? "button" : "button remove", type: "button", id: "yes", onclick: () => close(true) }, yes) : null,
         h("button", { class: "button", type: "button", autofocus: true, onclick: () => close(false) }, yes ? t("ask.cancel") : t("open.ok")));
       document.body.appendChild(box);
       box.showModal();

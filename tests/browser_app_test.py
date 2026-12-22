@@ -7,6 +7,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -94,6 +97,9 @@ with sync_playwright() as playwright:
     page.fill("#most-number", "26")
     page.keyboard.press("Tab")
     page.tap("#most-less")
+    page.fill("#most-number", "26")
+    page.tap("#most-less")  # straight from the box to a button: the tap counts, once
+    assert page.input_value("#most-number") == "25"
     page.fill("#fewest-number", "99")
     page.keyboard.press("Tab")
     assert page.input_value("#most-number") == page.input_value("#fewest-number") == "25"
@@ -164,17 +170,151 @@ with sync_playwright() as playwright:
     go("#/class/19")
     sees("38 of 38 periods set", "SSS 2D group 1 only")
     check("class-from-fet")
+    page.fill("#name", "SSS 2 Arts")
+    page.tap("[aria-label='Back']")
+    sees("Classes", "SSS 2 Arts")
     go("#/subjects")
     page.tap("text=Computing")
     page.tap("#remove")
     assert "This also removes" in page.inner_text("dialog")
     page.tap("dialog .button:not(.remove)")
+
+    # Who teaches what: everyone has a teacher in this file. A teacher with too many periods, and a move to another.
+    go("#/teacher/0")
+    subject = page.inner_text(".chips [aria-pressed=true]")
+    page.fill("#most-number", "20")
+    page.keyboard.press("Tab")
+    go("#/who")
+    sees("subjects have a teacher", "5 too many", "periods too many")
+    check("who")
+    page.tap("#move")
+    page.wait_for_function("!document.getElementById('page').innerText.includes('5 too many')")
+    page.tap("#all")
+    page.tap("#again")
+    page.tap("#yes")
+    page.wait_for_selector("#again:not([disabled])")
+    check("who-all")
+    page.tap("text=SSS 1A")
+    page.tap(".who a.choice >> nth=0")
+    page.tap("#others")
+    check("pick")
+    page.tap("#nobody")
+    sees("Choose")
+    check("who-class")
+    page.tap("text=Choose")
+    page.tap(".person >> nth=0")
+    page.tap("[aria-pressed=true]")  # its lock
+    assert not page.query_selector("[aria-pressed=true]")
+
     go("#/")
     (WORK / "bad.fet").write_text("not a school", encoding="utf-8")
     page.set_input_files("#file", WORK / "bad.fet")
     assert "can't be read" in page.inner_text("dialog")
     page.tap("dialog .button:not(.remove)")
     sees("20 classes")
+
+    # From nothing: the classes are shared out, and the empty periods get extra subjects.
+    page.tap("#new")
+    page.tap("dialog .remove")
+    page.tap("text=Who teaches what")
+    sees("Add the teachers, the classes")
+    go("#/subjects")
+    add("Maths", "English")
+    go("#/teachers")
+    add("Mr Kamara", "Ms Sesay", "Mr Koroma")
+    for n in range(3):
+        go(f"#/teacher/{n}")
+        page.tap("text=Maths")
+        if n:
+            page.tap("text=English")
+    go("#/classes")
+    add("JSS 1A", "JSS 1B")
+    page.tap("text=JSS 1A")
+    page.tap(".chips >> text=Maths")
+    page.tap(".chips >> text=English")
+    for name in ("Maths", "English"):
+        for _ in range(16):
+            page.tap(f"[aria-label='{name}: one more']")
+        page.tap(f"[aria-label='{name} can take an extra period']")
+    sees("38 of 40 periods set", "2 periods to fill from 2 subjects")
+    page.tap("text=Copy to other classes")
+    page.tap("text=JSS 1B")
+    page.tap("#copy")
+    go("#/who")
+    check("who-first")
+    page.tap("#rest")
+    sees("4 of 4 subjects have a teacher", "nobody has too many periods")
+    go("#/whoclass/1")
+    sees("19 periods + 1 extra")
+    go("#/class/1")
+    sees("38 of 40 periods set")
+
+    # Sharing: the link and its QR code (test_site.py reads the code).
+    go("#/share")
+    check("share")
     assert not errors, errors
+
+    # The website: it installs, opens without the internet, and says when there's a newer version.
+    site = WORK / "site"
+    make = [sys.executable, ROOT / "app/build.py", "--site", site]
+    subprocess.run(make, check=True, stdout=subprocess.DEVNULL)
+
+    class Quiet(SimpleHTTPRequestHandler):
+        def log_message(self, *arguments):
+            pass
+
+    def serve(port=0):
+        server = ThreadingHTTPServer(("127.0.0.1", port), partial(Quiet, directory=site))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server
+
+    server = serve()
+    port = server.server_address[1]
+    address = f"http://127.0.0.1:{port}/"
+    page.add_init_script("""navigator.canShare = () => true;
+        navigator.share = (what) => { window.shared = what; return Promise.resolve(); };""")
+    page.goto(address)
+    sees("It works without the internet.")
+    page.type("#school", "Half a na")
+    page.evaluate("""() => { const event = new Event('beforeinstallprompt', { cancelable: true });
+        event.prompt = () => { window.asked = true; }; window.dispatchEvent(event); }""")
+    page.wait_for_selector("#install")
+    assert page.input_value("#school") == "Half a na", "what someone was typing went"
+    check("start-website")
+    page.tap("#install")
+    assert page.evaluate("window.asked") is True
+    page.fill("#school", "Test school")
+    page.keyboard.press("Tab")
+    page.tap("#send")
+    name, inside = page.evaluate("async () => [shared.files[0].name, await shared.files[0].text()]")
+    assert name == "Test school.fet.txt" and "<Institution_Name>Test school<" in inside
+    go("#/share")
+    page.tap("#share-link")
+    assert page.evaluate("shared.url") == "https://faya.togetherings.org/timetables/"
+    icons = context.new_cdp_session(page).send("Page.getInstallabilityErrors")["installabilityErrors"]
+    assert not icons, icons
+    go("#/")
+    page.wait_for_timeout(600)
+    server.shutdown()
+    server.server_close()
+    page.goto(address)
+    sees("Test school", "It works without the internet.")
+    page.close()
+
+    page = context.new_page()  # opened again with the server off, like a phone away from the internet
+    page.goto(address)
+    sees("Test school")
+    index = site / "index.html"
+    worker = site / "sw.js"
+    index.write_text(index.read_text(encoding="utf-8").replace("<title>", "<title>New "), encoding="utf-8")
+    worker.write_text(worker.read_text(encoding="utf-8").replace('NAME = "timetables-', 'NAME = "timetables-new'), encoding="utf-8")
+    server = serve(port)
+    page.goto(address)
+    sees("A new version is ready.")
+    page.tap("#update")
+    page.wait_for_function("document.documentElement.outerHTML.includes('<title>') && navigator.serviceWorker.controller")
+    page.wait_for_function("() => !document.getElementById('update')")
+    sees("Test school")
+    assert page.evaluate("caches.keys()") == [worker.read_text(encoding="utf-8").split('NAME = "')[1].split('"')[0]]
     browser.close()
 print("The page works")

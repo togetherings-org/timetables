@@ -8,4 +8,10 @@
 - The first pages: the week (days, periods, breaks, blocked periods, and one or two shifts), subjects, teachers, and
   classes (periods for each subject, extra periods, and joined classes). It works offline and keeps the school on the
   device.
+- Who teaches what: shares the classes out between the teachers who can teach each subject, evenly and within their most
+  periods, and gives the empty periods to extra subjects. Anyone can be changed and locked by hand.
+- A button tapped right after typing in a box works the first time.
+- The website can be installed on a phone or computer, opens without the internet, and says when there's a new version.
+- Share the page with a link or a QR code, and send the school by WhatsApp, Bluetooth, or another app where the browser
+  allows it.
 - Opens and saves FET's `.fet` files, and keeps the rules it doesn't know.

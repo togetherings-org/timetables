@@ -85,10 +85,29 @@ button:disabled { opacity: 0.4; cursor: default; }
 .subject { display: grid; grid-template-columns: minmax(0, 1fr) 116px 48px; grid-gap: 6px; align-items: center; min-height: 56px; padding: 6px 16px; border-bottom: 1px solid #d3dae4; }
 .subject.head { min-height: 0; padding: 10px 16px 6px; font-size: 14px; color: #4a5870; text-align: center; }
 .subject.head :first-child { text-align: left; }
-.subject .name { line-height: 1.2; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
-.subject .name span { display: block; font-size: 13px; font-weight: 400; color: #4a5870; }
 .subject .step strong { min-width: 28px; font-size: 16px; }
 .subject .choice { padding: 0; }
+
+.tip { background: #fff3e2; }
+.load { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-gap: 4px 8px; }
+.load strong { overflow-wrap: anywhere; word-break: break-word; }
+.load .bad { font-weight: 700; color: #9a4300; }
+.track { grid-column: 1 / -1; position: relative; height: 14px; background: #e6ebf1; border-radius: 2px; }
+.track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: #17457a; }
+.track .over { background: #c2560b; }
+.track b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -2px; background: #15233b; }
+.who { display: grid; grid-template-columns: minmax(0, 1fr) 118px 66px; grid-gap: 6px; align-items: center; padding: 6px 16px; border-bottom: 1px solid #d3dae4; }
+.name { line-height: 1.2; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
+.name span { display: block; font-size: 13px; font-weight: 400; color: #4a5870; }
+.who .choice { padding: 4px; font-size: 14px; overflow-wrap: anywhere; word-break: break-word; }
+a.choice { display: flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; border-width: 1px; border-color: #6b7a90; }
+a.choice.empty { border: 2px dashed #9a4300; color: #9a4300; }
+.person { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 52px; padding: 6px 12px; border: 2px solid #17457a; border-radius: 6px; background: #fff; text-align: left; }
+.person strong { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.person span { flex: none; max-width: 50%; margin-left: 12px; font-size: 14px; text-align: right; }
+.person[aria-pressed=true] { background: #17457a; color: #fff; }
+.code { display: block; width: 220px; height: 220px; margin-left: auto; margin-right: auto; }
+.link { text-align: center; font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
 
 dialog { max-width: 340px; width: calc(100% - 32px); border: 0; border-radius: 8px; padding: 20px 16px 16px; color: #15233b; box-shadow: 0 8px 40px rgba(10, 25, 50, 0.4); }
 dialog::backdrop { background: rgba(10, 25, 50, 0.55); }

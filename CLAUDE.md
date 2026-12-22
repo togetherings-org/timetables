@@ -10,6 +10,8 @@
 - `engine/built/` is committed, so nothing else needs the compilers. Change it only with `engine/build.sh`.
 - `app/README.md` says how the page is made, what goes where in a `.fet` file, and what old browsers can't do. **Never lose
   anything from someone's file:** what the page doesn't know goes in `kept`, and anything removed is counted and asked about.
+- The page must also work without anything in `app/site/` (opened as a file, or from the box). Anything new the website loads
+  must go in `build_site()`'s list in `app/build.py`, or it won't open offline.
 - Every word people see is in `app/lang/en.json`. Every change to the school goes through `change()` in `pages.js`.
 - **Use FET's file format (`.fet`)** for saving, import, and export, never a format of our own.
 - What the tool must support: lessons that join two or three classes, classes that split into groups, and blocked

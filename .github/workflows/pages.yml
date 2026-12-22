@@ -25,7 +25,7 @@ jobs:
           python-version: "3.12"
       - name: Build
         run: |
-          python app/build.py _site/index.html
+          python app/build.py --site _site
           python speed-test/build.py
           mkdir -p _site/speed-test
           mv speed-test/timetable-speed-test.html _site/speed-test/index.html

@@ -1,6 +1,4 @@
-<img src="app/site/icon.svg" alt="" width="96" height="96">
-
-# Faya Timetables
+# <img src="app/site/icon.svg" alt="" width="32" height="32"> Faya Timetables
 
 **Built on [FET](https://lalescu.ro/liviu/fet/).**
 A tool for making school timetables: enter the teachers, subjects, classes, and rules in plain words, and it suggests

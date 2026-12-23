@@ -10,7 +10,7 @@ between the teachers, add rules, and make, view, and print the timetable. [FET](
 the files it saves. Next comes changing a timetable by hand. The plan is in
 [issue #8](https://github.com/togetherings-org/timetables/issues/8).
 
-**Try it:** [faya.togetherings.org/timetables](https://faya.togetherings.org/timetables/). To install it, tap
+**Try it:** [faya.games/timetables](https://faya.games/timetables/). To install it, tap
 **Install it** on the start page, or **Add to Home screen** in the browser's menu. After that, it opens without the internet.
 
 ## What's here

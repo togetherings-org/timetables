@@ -1,4 +1,4 @@
-# Publishes the page at https://faya.togetherings.org/timetables/, and the speed test at .../speed-test/, whenever main
+# Publishes the page at https://faya.games/timetables/, and the speed test at .../speed-test/, whenever main
 # changes. Needs Settings > Pages > Source: GitHub Actions.
 name: GitHub Pages
 

@@ -27,3 +27,6 @@
   home screen still says "Timetables", which fits under an icon.)
 - An icon of its own, a calendar of lessons with a clock, on the website and when installed. The app's blue is now the same
   as Edugame's (`#1f4480`).
+- The website moved to **faya.games/timetables** (the old address still leads there), so the link and QR code for sharing
+  the page changed. A school saved in the browser at the old address doesn't move by itself: where the page still
+  opens there (installed, or used before), save the school as a file, and open that at the new address.

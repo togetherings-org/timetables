@@ -13,6 +13,8 @@ the files it saves. Next comes changing a timetable by hand. The plan is in
 **Try it:** [faya.games/timetables](https://faya.games/timetables/). To install it, tap
 **Install it** on the start page, or **Add to Home screen** in the browser's menu. After that, it opens without the internet.
 
+**What's next:** [Faya Timetables' plans](https://faya.games/plans/#timetables)
+
 ## What's here
 
 - **`app/`**: the page. [app/README.md](app/README.md) says how it's made.
@@ -61,3 +63,7 @@ you make are yours.
 
 FET is copyright (c) 2002-2026 Liviu Lalescu, Volker Dirr, and its contributors, under the same licence.
 `engine/licenses/` has the licences of the libraries built into the engine.
+
+---
+
+A resource in [Faya Games](https://faya.games/), a project by [Togetherings](https://github.com/togetherings-org).

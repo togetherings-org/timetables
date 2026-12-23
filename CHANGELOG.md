@@ -25,3 +25,5 @@
 - Opens and saves FET's `.fet` files, and keeps the rules it doesn't know.
 - The name: **Faya Timetables**, built on FET, on its pages, when installed, and in the README. (Installed, the
   home screen still says "Timetables", which fits under an icon.)
+- An icon of its own, a calendar of lessons with a clock, on the website and when installed. The app's blue is now the same
+  as Edugame's (`#1f4480`).

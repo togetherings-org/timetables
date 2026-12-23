@@ -1,3 +1,5 @@
+<img src="app/site/icon.svg" alt="" width="96" height="96">
+
 # Faya Timetables
 
 **Built on [FET](https://lalescu.ro/liviu/fet/).**

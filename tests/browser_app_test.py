@@ -398,7 +398,7 @@ with sync_playwright() as playwright:
     assert name == "Test school.fet.txt" and "<Institution_Name>Test school<" in inside
     go("#/share")
     page.tap("#share-link")
-    assert page.evaluate("shared.url") == "https://faya.togetherings.org/timetables/"
+    assert page.evaluate("shared.url") == "https://faya.games/timetables/"
     icons = context.new_cdp_session(page).send("Page.getInstallabilityErrors")["installabilityErrors"]
     assert not icons, icons
     go("#/")
